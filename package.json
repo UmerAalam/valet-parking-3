@@ -1,0 +1,15 @@
+{
+  "name": "valet-parking-3",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "phaser": "^4.3.0",
+    "vite": "^8.4.4"
+  }
+}
