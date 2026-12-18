@@ -11,18 +11,18 @@ export function parkingMarker(scene) {
     c.beginPath();
     c.roundRect(3,3,138,58,7);
     c.fillStyle = color;
-    c.globalAlpha = .21;
+    c.globalAlpha = .10;
     c.fill();
     c.strokeStyle = '#372818';
-    c.globalAlpha = .6;
+    c.globalAlpha = .22;
     c.lineWidth = 5;
     c.stroke();
     c.strokeStyle = color;
     c.lineWidth = 3.5;
-    c.globalAlpha = 1;
+    c.globalAlpha = .48;
     c.stroke();
     c.clip();
-    c.globalAlpha = .46;
+    c.globalAlpha = .22;
     c.lineWidth = 6;
     c.beginPath();
     for (let x = -48; x < 144; x += 15) {
