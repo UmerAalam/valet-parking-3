@@ -9,6 +9,8 @@ export const fleet = [
 ];
 
 export function prepareFleet(scene) {
+  lampTexture(scene, 'head-glow', '#fff1b0');
+  lampTexture(scene, 'tail-glow', '#ff2510');
   for (const [key,,,axle,glass] of fleet) {
     const texture = scene.textures.createCanvas(key+'-body',300,600);
     const c = texture.getContext();
@@ -54,7 +56,9 @@ export function vehicleArt(scene, [key,w,h,axle], angle) {
     }
   }
   parts.push(scene.add.image(0,0,key+'-body').setDisplaySize(w,h));
-  return scene.add.container(0,0,parts).setRotation(angle).setDepth(4);
+  const art = scene.add.container(0,0,parts).setRotation(angle).setDepth(4);
+  addLights(scene, art, key, w, h);
+  return art;
 }
 
 export function updateWheels(car, steer) {
@@ -62,4 +66,60 @@ export function updateWheels(car, steer) {
   const a=car.angle;
   shadow.setPosition(4*Math.cos(a)+6*Math.sin(a),6*Math.cos(a)-4*Math.sin(a));
   left.rotation=right.rotation=steer*.38;
+}
+
+// Lamp positions are fractions of each vehicle's full sprite dimensions.
+const lights = {
+  wagon: [.29,.445,.31,.445], sport: [.235,.405,.25,.455],
+  bus: [.29,.48,.27,.46], 'red-car': [.30,.41,.31,.43],
+  'navy-car': [.28,.44,.30,.42], 'teal-car': [.28,.42,.31,.39],
+};
+
+function lampTexture(scene, key, color) {
+  const tex = scene.textures.createCanvas(key,96,96);
+  const ctx = tex.getContext();
+  const glow = ctx.createRadialGradient(48,48,0,48,48,48);
+  glow.addColorStop(0,color);
+  glow.addColorStop(.24,color+'aa');
+  glow.addColorStop(1,color+'00');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0,0,96,96);
+  tex.refresh();
+}
+
+function addLights(scene, art, key, w, h) {
+  const [fx,fy,rx,ry] = lights[key];
+  const beams = scene.add.container();
+  const head = scene.add.container();
+  const tail = scene.add.container();
+  const reverse = scene.add.container();
+  for (const side of [-1,1]) {
+    const x = side*w*fx, y = -h*fy;
+    beams.add(scene.add.image(x+side*3,-h/2-13,'head-glow')
+      .setDisplaySize(28,54).setRotation(side*.14).setAlpha(.31).setBlendMode('ADD'));
+    head.add([
+      scene.add.image(x,y,'head-glow').setDisplaySize(17,15).setBlendMode('ADD'),
+      scene.add.ellipse(x,y,6,2.6,0xfffce1).setRotation(side*.42),
+    ]);
+    tail.add([
+      scene.add.image(side*w*rx,h*ry,'tail-glow').setDisplaySize(18,16),
+      scene.add.ellipse(side*w*rx,h*ry,6,2.8,0xff3926).setRotation(-side*.25),
+    ]);
+    reverse.add(scene.add.ellipse(side*w*rx*.54,h*ry+1,3.5,2.5,0xfffef1));
+  }
+  art.addAt(beams,5);
+  art.add([head,tail,reverse]);
+  art.lamps = {beams,head,tail,reverse};
+}
+
+export function updateLights(car, speed, brake) {
+  const {beams,head,tail,reverse} = car.art.lamps;
+  const driving = car.state === 'driving';
+  const active = driving || car.state === 'arriving' || car.state === 'waiting';
+  const stopped = !driving || Math.abs(speed) < 1;
+  beams.setVisible(active);
+  head.setVisible(active);
+  tail.setVisible(active).setAlpha((driving && (brake || stopped)) ||
+    car.state === 'waiting' || car.opening > 0 && !driving ? 1 : .48);
+  reverse.setVisible(driving && speed < -1);
 }

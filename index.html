@@ -11,7 +11,19 @@
       <div class="game-hud">
         <div class="hud-actions">
           <button id="menu" aria-label="Open menu"></button>
-          <button id="sound" aria-label="Toggle sound" aria-pressed="true">♫</button>
+          <button id="sound" aria-label="Toggle sound" aria-pressed="true">
+            <svg viewBox="0 0 100 100" aria-hidden="true">
+              <defs>
+                <radialGradient id="sound-disc" cx=".48" cy=".42" r=".59">
+                  <stop stop-color="#008fff"/><stop offset=".76" stop-color="#008fff"/>
+                  <stop offset=".93" stop-color="#006fc5"/><stop offset="1" stop-color="#003b69"/>
+                </radialGradient>
+              </defs>
+              <circle cx="50" cy="51" r="47" fill="url(#sound-disc)" stroke="#fff" stroke-width="3"/>
+              <path fill="#fff" d="M33 37 70 27V61A11 9 0 1 1 63 53V41L40 47V68A11 9 0 1 1 33 60Z"/>
+              <path class="mute-slash" d="M24 24L76 76" stroke="white" stroke-width="8" stroke-linecap="round"/>
+            </svg>
+          </button>
           <button id="pause" aria-label="Pause game"></button>
         </div>
         <div class="career-hud">
@@ -21,10 +33,8 @@
         </div>
         <div class="hud-actions right">
           <div class="hud-pill"><span id="time">300</span> ◷</div>
-          <button id="fog" aria-label="Toggle fog" aria-pressed="false">Fog</button>
         </div>
       </div>
-      <div id="fog-layer" aria-hidden="true"></div>
       <div class="status-panel">
         <strong id="status-title">Valet Parking 3</strong>
         <span id="status" aria-live="polite">Walk to a customer and press Space.</span>

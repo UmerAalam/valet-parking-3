@@ -1,6 +1,8 @@
+import { idleMotion } from './idle';
+import { GameAudio } from './audio';
 import { aligned, parkingMarker, TireTracks } from './parking';
 import { setupMenu, trackLoading } from './menu';
-import { fleet, prepareFleet, vehicleArt, updateWheels } from './vehicles';
+import { fleet, prepareFleet, vehicleArt, updateLights, updateWheels } from './vehicles';
 import { buildGuests, createGuest, stepGuest } from './guests';
 import { loadValet, createValet } from './valet';
 import Phaser from 'phaser';
@@ -44,7 +46,7 @@ const touch = new Set();
 let useRequested = false;
 
 const ui = Object.fromEntries([
-  'menu', 'sound', 'pause', 'fog', 'fog-layer', 'money', 'time',
+  'menu', 'sound', 'pause', 'money', 'time',
   'status-title', 'status', 'overlay', 'overlay-title', 'overlay-message',
   'resume', 'restart', 'touch-use', 'level', 'deliveries', 'happiness', 'notice',
 ].map((id) => [id, document.getElementById(id)]));
@@ -110,9 +112,24 @@ function obstacleBox(rect) {
 const WALLS = OBSTACLES.map(obstacleBox);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
+function personShadow(scene, person) {
+  return scene.add.image(0, 0, 'valet', 'idle').setTint(0x23180e).setTintMode(Phaser.TintModes.FILL)
+    .setDisplaySize(person.displayWidth, person.displayHeight).setAlpha(.33)
+    .setDepth(3.9).setVisible(false);
+}
+
+function followPerson(shadow, person) {
+  shadow.setVisible(person.visible);
+  if (person.visible) shadow.setFrame(person.frame.name).setRotation(person.rotation)
+    .setDisplaySize(person.displayWidth, person.displayHeight)
+    .setOrigin(person.originX, person.originY)
+    .setPosition(person.x + 4, person.y + 7);
+}
+
 class ValetScene extends Phaser.Scene {
   constructor() {
     super('ValetScene');
+    this.effects = new GameAudio();
     this.soundEnabled = true;
     this.paused = false;
   }
@@ -146,10 +163,10 @@ class ValetScene extends Phaser.Scene {
     this.marker = parkingMarker(this);
     this.tracks = new TireTracks(this);
     this.highlights = this.add.graphics().setDepth(1);
-    this.playerShadow = this.add.ellipse(0, 0, 27, 19, 0x392715, .31).setDepth(3.9);
     prepareFleet(this);
     this.vehicleQueue = [];
     this.playerArt = createValet(this);
+    this.playerShadow = personShadow(this, this.playerArt);
     this.returnMarker = this.add.graphics().setDepth(1);
     this.returnMarker.lineStyle(3, 0xffca65, .95).strokeRoundedRect(RETURN.x - 55, RETURN.y - 22, 110, 44, 6);
     this.returnMarker.fillStyle(0xffca65).fillTriangle(1151,222,1164,231,1151,240);
@@ -173,13 +190,9 @@ class ValetScene extends Phaser.Scene {
     };
     ui.sound.onclick = () => {
       this.soundEnabled = !this.soundEnabled;
+      this.effects.setEnabled(this.soundEnabled);
       ui.sound.setAttribute('aria-pressed', String(this.soundEnabled));
-      ui.sound.textContent = this.soundEnabled ? '♫' : '×';
       if (this.soundEnabled) this.chime();
-    };
-    ui.fog.onclick = () => {
-      const active = ui['fog-layer'].classList.toggle('active');
-      ui.fog.setAttribute('aria-pressed', String(active));
     };
     window.addEventListener('keydown', (event) => {
       if (event.code !== 'Escape' || event.repeat) return;
@@ -193,21 +206,7 @@ class ValetScene extends Phaser.Scene {
   }
 
   chime() {
-    if (!this.soundEnabled) return;
-    const AudioClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioClass) return;
-    this.audio ??= new AudioClass();
-    if (this.audio.state === 'suspended') this.audio.resume();
-    const oscillator = this.audio.createOscillator();
-    const gain = this.audio.createGain();
-    const now = this.audio.currentTime;
-    oscillator.frequency.setValueAtTime(620, now);
-    oscillator.frequency.exponentialRampToValueAtTime(880, now + .12);
-    gain.gain.setValueAtTime(.04, now);
-    gain.gain.exponentialRampToValueAtTime(.001, now + .2);
-    oscillator.connect(gain).connect(this.audio.destination);
-    oscillator.start(now);
-    oscillator.stop(now + .21);
+    this.effects.tone(620,880,.2,.04);
   }
 
   loadCareer() {
@@ -235,6 +234,7 @@ class ValetScene extends Phaser.Scene {
   }
 
   startLevel(level, money, totalDelivered) {
+    this.effects.stopAll();
     this.tracks.clear();
     this.parkFlash = 0;
     for (const car of this.cars) this.destroyCar(car);
@@ -271,6 +271,7 @@ class ValetScene extends Phaser.Scene {
 
   destroyCar(car) {
     car.door?.destroy();
+    car.shadow.destroy();
     car.art.destroy();
     car.customer?.destroy();
     car.bubble?.destroy();
@@ -347,10 +348,11 @@ class ValetScene extends Phaser.Scene {
     const bubble = this.makeBubble(position.x + 61, position.y + 6, `${slot + 1}!`);
     bubble.setVisible(false);
     const car = {
-      ...position, width, length, x: WIDTH - length / 2 - 2, opening: 0, slot, art, door, customer, bubble,
+      ...position, model: model[0], width, length, x: WIDTH - length / 2 - 2, opening: 0, slot, art, door, customer, bubble,
       state: 'arriving', trip: 'parking', waitingFor: 0, happiness: 100,
     };
     updateWheels(car, 0);
+    car.shadow = personShadow(this, customer);
     this.cars.push(car);
     art.setPosition(car.x, car.y);
   }
@@ -418,7 +420,7 @@ class ValetScene extends Phaser.Scene {
       this.impactActive = false;
 
       this.near = null;
-      this.chime();
+      this.effects.start(this.driving);
     }
     this.updateStatus();
   }
@@ -546,7 +548,6 @@ class ValetScene extends Phaser.Scene {
   }
 
   updatePlayerArt() {
-    this.playerShadow.setVisible(!this.driving).setPosition(this.player.x + 4, this.player.y + 7);
     this.playerArt.setVisible(!this.driving).setPosition(this.player.x, this.player.y)
       .setRotation(this.player.angle - Math.PI);
   }
@@ -574,6 +575,7 @@ class ValetScene extends Phaser.Scene {
   }
 
   showOverlay(title) {
+    this.effects.stopAll();
     this.paused = true;
     this.playerArt.anims.pause();
     this.tweens.pauseAll();
@@ -603,20 +605,23 @@ class ValetScene extends Phaser.Scene {
   walk(dt) {
     const dx = Number(pressed('right')) - Number(pressed('left'));
     const dy = Number(pressed('down')) - Number(pressed('up'));
-    this.playerMoving = Boolean(dx || dy);
+    this.playerMoving = false;
+    const { x, y } = this.player;
     if (!dx && !dy) return;
     const speed = pressed('run') ? 230 : 135;
     const step = speed * dt / Math.hypot(dx, dy);
     if (this.clearFoot(this.player.x + dx * step, this.player.y)) this.player.x += dx * step;
     if (this.clearFoot(this.player.x, this.player.y + dy * step)) this.player.y += dy * step;
+    this.playerMoving = x !== this.player.x || y !== this.player.y;
     this.player.angle = Math.atan2(dx, -dy);
     this.updatePlayerArt();
   }
 
-  animateValet() {
+  animateValet(dt) {
+    idleMotion(this.playerArt, !this.playerMoving, dt);
     if (this.playerMoving) {
       this.playerArt.play(pressed('run') ? 'valet-run' : 'valet-walk', true);
-    } else {
+    } else if (this.playerArt.frame.name !== 'idle') {
       this.playerArt.stop().setFrame('idle');
     }
   }
@@ -713,6 +718,15 @@ class ValetScene extends Phaser.Scene {
     if (useRequested) {
       useRequested = false;
       this.interact();
+    }
+    if (!this.paused) this.effects.update(this, dt);
+    followPerson(this.playerShadow, this.playerArt);
+    const braking = pressed('brake') || (this.speed > 0 && pressed('down')) ||
+      (this.speed < 0 && pressed('up'));
+    for (const car of this.cars) {
+      if (car.customer.visible) idleMotion(car.customer, !car.route, dt);
+      followPerson(car.shadow, car.customer);
+      updateLights(car, this.speed, braking);
     }
     this.highlights.clear();
     this.marker.setVisible(this.parkFlash > 0);
