@@ -2,11 +2,88 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Valet Parking 3</title>
   </head>
   <body>
-    <div id="game"></div>
+    <main class="game-window" aria-label="Valet Parking 3">
+      <div id="game" aria-label="Valet parking map"></div>
+      <div class="game-hud">
+        <div class="hud-actions">
+          <button id="menu" aria-label="Open menu"></button>
+          <button id="sound" aria-label="Toggle sound" aria-pressed="true">♫</button>
+          <button id="pause" aria-label="Pause game"></button>
+        </div>
+        <div class="career-hud">
+          <div class="hud-pill balance"><span id="money">50</span><span class="currency"> dollars</span></div>
+          <div class="career-pill">Level <span id="level">1</span> · <span id="deliveries">0/4</span></div>
+          <div class="career-pill">Happiness <span id="happiness">100</span>%</div>
+        </div>
+        <div class="hud-actions right">
+          <div class="hud-pill"><span id="time">300</span> ◷</div>
+          <button id="fog" aria-label="Toggle fog" aria-pressed="false">Fog</button>
+        </div>
+      </div>
+      <div id="fog-layer" aria-hidden="true"></div>
+      <div class="status-panel">
+        <strong id="status-title">Valet Parking 3</strong>
+        <span id="status" aria-live="polite">Walk to a customer and press Space.</span>
+      </div>
+      <div id="notice" role="status" hidden></div>
+      <div class="key-hints" id="key-hints">
+        <span><b>WASD</b> Move / drive</span><span><b>Shift</b> Run</span><span><b>Space</b> Enter / exit</span><span><b>X</b> Brake</span>
+      </div>
+      <div class="touch-controls">
+        <div class="direction-pad">
+          <button data-key="up" aria-label="Move up"></button>
+          <button data-key="left" aria-label="Move left"></button>
+          <button data-key="down" aria-label="Move down"></button>
+          <button data-key="right" aria-label="Move right"></button>
+        </div>
+        <div class="touch-actions">
+          <button data-key="run">Run</button>
+          <button data-key="brake">Brake</button>
+          <button id="touch-use">Enter / exit</button>
+        </div>
+      </div>
+      <div id="overlay" class="overlay" hidden>
+        <section class="overlay-card" aria-label="Game menu">
+          <h1 id="overlay-title">Paused</h1>
+          <p id="overlay-message">Your shift is on hold.</p>
+          <p>Collect cars at the entrance, park in the requested slots, then return them when customers call.</p>
+          <p>Space enters or exits cars. Shift runs on foot. X brakes.</p>
+          <button id="resume">Resume</button>
+          <button id="home-button">Main menu</button>
+          <button id="restart">Restart shift</button>
+        </section>
+      </div>
+      <div id="front">
+        <section id="loading" role="status">
+          <div class="brand">Valet<span>Parking <b>3</b></span></div>
+          <progress id="meter" max="100" value="0"></progress>
+          <div id="percent">Loading 0%</div>
+          <button id="retry" hidden>Retry</button>
+        </section>
+        <section id="home" hidden>
+          <h1 class="brand">Valet<span>Parking <b>3</b></span></h1>
+          <button id="play">Play</button>
+          <button id="guide">How to play</button>
+        </section>
+        <section id="manual" hidden>
+          <h2>How to play</h2>
+          <div class="lessons">
+            <article><canvas width="480" height="260" aria-label="Valet beside a car with a slot 2 request"></canvas>
+              <h3>1. Take the keys</h3><p>Walk with <b>WASD</b>. Hold <b>Shift</b> to run. Check the customer's number and press <b>Space</b> beside the car.</p></article>
+            <article><canvas width="480" height="260" aria-label="Car parked between barriers in slot 2"></canvas>
+              <h3>2. Park the car</h3><p>Use <b>W/S</b> to drive or reverse and <b>A/D</b> to steer. Line up inside the matching bay and brake with <b>X</b>.</p></article>
+            <article><canvas width="480" height="260" aria-label="Car facing right in the lower return lane"></canvas>
+              <h3>3. Return it</h3><p>When <b>R</b> appears, press <b>Space</b> beside that car. Stop in the lower tiled lane facing <b>right</b> to get paid.</p></article>
+          </div>
+          <p>Beat the clock. Crashes cost money and long waits reduce tips.</p>
+          <button id="back">Back to menu</button>
+        </section>
+      </div>
+    </main>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

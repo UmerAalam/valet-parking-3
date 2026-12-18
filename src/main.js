@@ -1,29 +1,747 @@
+import { aligned, parkingMarker, TireTracks } from './parking';
+import { setupMenu, trackLoading } from './menu';
+import { fleet, prepareFleet, vehicleArt, updateWheels } from './vehicles';
+import { buildGuests, createGuest, stepGuest } from './guests';
+import { loadValet, createValet } from './valet';
 import Phaser from 'phaser';
 import './style.css';
 
-class MainScene extends Phaser.Scene {
+const RENDER_SCALE = 2.1;
+const WIDTH = 1280;
+const HEIGHT = 720;
+// Coordinates follow the supplied 16:9 courtyard artwork.
+const SLOTS = [
+  { x: 190, y: 115 }, { x: 190, y: 216 },
+  { x: 190, y: 317 }, { x: 190, y: 423 },
+  { x: 635, y: 346 }, { x: 635, y: 448 }, { x: 635, y: 549 },
+  { x: 1090, y: 445 }, { x: 1090, y: 548 }, { x: 1090, y: 656 },
+];
+const START = { x: 952, y: 224 };
+const ENTRANCE = { x: 1030, y: 183 };
+const RETURN = { x: 1030, y: 231 };
+const OBSTACLES = [
+  { x: 0, y: 0, w: 1280, h: 78 },
+  { x: 0, y: 78, w: 93, h: 642 },
+  { x: 880, y: 0, w: 400, h: 160 },
+  { x: 945, y: 255, w: 335, h: 150 },
+  { x: 0, y: 445, w: 305, h: 275 },
+  { x: 465, y: 480, w: 65, h: 240 },
+  { x: 530, y: 610, w: 220, h: 110 },
+  { x: 1188, y: 405, w: 92, h: 315 },
+  { x: 0, y: 700, w: 1280, h: 20 },
+  ...[153, 255, 355].map(y => ({ x: 70, y, w: 232, h: 25 })),
+  { x: 583, y: 282, w: 114, h: 25 },
+  // Planters beside the short divider and projecting number plates.
+  { x: 557, y: 282, w: 21, h: 27 },
+  { x: 703, y: 282, w: 21, h: 27 },
+  ...[379, 480, 580].map(y => ({ x: 738, y, w: 35, h: 29 })),
+  ...[384, 486, 587].map(y => ({ x: 524, y, w: 220, h: 26 })),
+  ...[484, 586].map(y => ({ x: 978, y, w: 230, h: 26 })),
+];
+const CAREER_KEY = 'valet-parking-3-career';
+const keys = new Set();
+const touch = new Set();
+let useRequested = false;
+
+const ui = Object.fromEntries([
+  'menu', 'sound', 'pause', 'fog', 'fog-layer', 'money', 'time',
+  'status-title', 'status', 'overlay', 'overlay-title', 'overlay-message',
+  'resume', 'restart', 'touch-use', 'level', 'deliveries', 'happiness', 'notice',
+].map((id) => [id, document.getElementById(id)]));
+
+const keyActions = {
+  KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
+  KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
+  KeyX: 'brake', ShiftLeft: 'run', ShiftRight: 'run',
+};
+window.addEventListener('keydown', (event) => {
+  if (event.code === 'Space' && ui.overlay.hidden) {
+    event.preventDefault();
+    if (!event.repeat) useRequested = true;
+    return;
+  }
+  if (event.code === 'KeyE' && !event.repeat) useRequested = true;
+  if (!keyActions[event.code]) return;
+  event.preventDefault();
+  keys.add(event.code);
+});
+window.addEventListener('keyup', (event) => keys.delete(event.code));
+window.addEventListener('blur', () => {
+  keys.clear();
+  touch.clear();
+  useRequested = false;
+});
+document.querySelectorAll('[data-key]').forEach((button) => {
+  const action = button.dataset.key;
+  button.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    touch.add(action);
+  });
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    button.addEventListener(name, () => touch.delete(action));
+  }
+});
+ui['touch-use'].addEventListener('click', () => { useRequested = true; });
+
+function pressed(action) {
+  return touch.has(action) || [...keys].some((key) => keyActions[key] === action);
+}
+
+function overlaps(a, b) {
+  const ac = Math.cos(a.angle || 0);
+  const as = Math.sin(a.angle || 0);
+  const bc = Math.cos(b.angle || 0);
+  const bs = Math.sin(b.angle || 0);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  for (const [x, y] of [[ac, as], [-as, ac], [bc, bs], [-bs, bc]]) {
+    const ra = a.w / 2 * Math.abs(x * ac + y * as) + a.h / 2 * Math.abs(-x * as + y * ac);
+    const rb = b.w / 2 * Math.abs(x * bc + y * bs) + b.h / 2 * Math.abs(-x * bs + y * bc);
+    if (Math.abs(dx * x + dy * y) >= ra + rb) return false;
+  }
+  return true;
+}
+
+function obstacleBox(rect) {
+  return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, w: rect.w, h: rect.h };
+}
+
+const WALLS = OBSTACLES.map(obstacleBox);
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+class ValetScene extends Phaser.Scene {
   constructor() {
-    super('MainScene');
+    super('ValetScene');
+    this.soundEnabled = true;
+    this.paused = false;
+  }
+
+  preload() {
+    trackLoading(this);
+    this.load.image('map', '/assets/courtyard-remastered.png');
+    this.load.image('navy-car', '/assets/navy-car-hd.png');
+    this.load.image('red-car', '/assets/red-car-hd.png');
+    this.load.image('teal-car', '/assets/teal-car-sprite.png');
+    for (const key of ['wagon','sport','bus']) this.load.image(key, '/assets/'+key+'.png');
+    loadValet(this);
   }
 
   create() {
-    this.add.text(400, 300, 'Valet Parking 3', {
-      fontFamily: 'Arial, sans-serif',
-      fontSize: '32px',
-      color: '#ffffff',
-    }).setOrigin(0.5);
+    this.cameras.main.setOrigin(0, 0).setZoom(RENDER_SCALE);
+    this.add.image(WIDTH / 2, HEIGHT / 2, 'map').setDisplaySize(WIDTH, HEIGHT);
+    // Continue the gravel lane over the baked-in lettering, below all sprites.
+    const lane = this.textures.get('map').getSourceImage();
+    this.add.image(0, 49, 'map').setOrigin(0).setDisplaySize(WIDTH, HEIGHT)
+      .setCrop(407, 812, 158, lane.height - 812);
+    const exit = this.add.text(383, 692, 'EXIT', {
+      fontFamily: 'Luckiest Guy, sans-serif', fontSize: '33px', color: '#ffffff',
+      padding: { y: 4 }, resolution: RENDER_SCALE,
+      shadow: { offsetY: 1, color: '#463421', blur: 3, fill: true },
+    }).setOrigin(.5).setDepth(.5);
+    const arrow = this.add.graphics().setPosition(383, 651).setDepth(.5);
+    arrow.fillStyle(0xffffff).fillRect(-5,-14,10,17).fillTriangle(-15,1,15,1,0,15);
+    this.tweens.add({ targets: [exit, arrow], alpha: { from: .62, to: .95 }, duration: 850, yoyo: true, repeat: -1 });
+    this.tweens.add({ targets: arrow, y: 658, duration: 850, yoyo: true, repeat: -1 });
+    this.marker = parkingMarker(this);
+    this.tracks = new TireTracks(this);
+    this.highlights = this.add.graphics().setDepth(1);
+    this.playerShadow = this.add.ellipse(0, 0, 27, 19, 0x392715, .31).setDepth(3.9);
+    prepareFleet(this);
+    this.vehicleQueue = [];
+    this.playerArt = createValet(this);
+    this.returnMarker = this.add.graphics().setDepth(1);
+    this.returnMarker.lineStyle(3, 0xffca65, .95).strokeRoundedRect(RETURN.x - 55, RETURN.y - 22, 110, 44, 6);
+    this.returnMarker.fillStyle(0xffca65).fillTriangle(1151,222,1164,231,1151,240);
+    this.returnLabel = this.add.text(RETURN.x + 91, RETURN.y, 'RETURN', {
+      fontFamily: 'Luckiest Guy, Arial', fontSize: '13px', fontStyle: 'normal', color: '#fff0c5',
+      backgroundColor: '#513018',
+    }).setOrigin(.5).setDepth(3);
+    this.guestIds = Phaser.Utils.Array.Shuffle(buildGuests(this));
+    this.nextGuest = 0;
+    this.returnBubble = this.makeBubble(RETURN.x + 91, RETURN.y - 33, 'Return');
+    const menu = setupMenu(this);
+    ui.menu.onclick = menu.open;
+    ui.pause.onclick = () => this.showOverlay('Paused');
+    ui.resume.onclick = () => {
+      if (this.finished) this.startLevel(this.level + 1, this.money, this.totalDelivered);
+      this.resumeGame();
+    };
+    ui.restart.onclick = () => {
+      this.startLevel(this.level, this.levelStartMoney, this.levelStartTotal);
+      this.resumeGame();
+    };
+    ui.sound.onclick = () => {
+      this.soundEnabled = !this.soundEnabled;
+      ui.sound.setAttribute('aria-pressed', String(this.soundEnabled));
+      ui.sound.textContent = this.soundEnabled ? '♫' : '×';
+      if (this.soundEnabled) this.chime();
+    };
+    ui.fog.onclick = () => {
+      const active = ui['fog-layer'].classList.toggle('active');
+      ui.fog.setAttribute('aria-pressed', String(active));
+    };
+    window.addEventListener('keydown', (event) => {
+      if (event.code !== 'Escape' || event.repeat) return;
+      if (menu.handleEscape()) return;
+      if (this.paused && !this.finished) this.resumeGame();
+      else if (!this.paused) this.showOverlay('Paused');
+    });
+    this.cars = [];
+    this.loadCareer();
+    menu.open();
+  }
+
+  chime() {
+    if (!this.soundEnabled) return;
+    const AudioClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioClass) return;
+    this.audio ??= new AudioClass();
+    if (this.audio.state === 'suspended') this.audio.resume();
+    const oscillator = this.audio.createOscillator();
+    const gain = this.audio.createGain();
+    const now = this.audio.currentTime;
+    oscillator.frequency.setValueAtTime(620, now);
+    oscillator.frequency.exponentialRampToValueAtTime(880, now + .12);
+    gain.gain.setValueAtTime(.04, now);
+    gain.gain.exponentialRampToValueAtTime(.001, now + .2);
+    oscillator.connect(gain).connect(this.audio.destination);
+    oscillator.start(now);
+    oscillator.stop(now + .21);
+  }
+
+  loadCareer() {
+    let career;
+    try {
+      career = JSON.parse(localStorage.getItem(CAREER_KEY));
+    } catch {
+      career = null;
+    }
+    if (career && Number.isSafeInteger(career.level) && career.level > 0 &&
+        Number.isSafeInteger(career.money) && Number.isSafeInteger(career.totalDelivered) &&
+        career.totalDelivered >= 0) {
+      this.startLevel(career.level, career.money, career.totalDelivered);
+    } else {
+      this.startLevel(1, 50, 0);
+    }
+  }
+
+  saveCareer(level, money, totalDelivered) {
+    try {
+      localStorage.setItem(CAREER_KEY, JSON.stringify({ level, money, totalDelivered }));
+    } catch {
+      // The current session remains playable when storage is unavailable.
+    }
+  }
+
+  startLevel(level, money, totalDelivered) {
+    this.tracks.clear();
+    this.parkFlash = 0;
+    for (const car of this.cars) this.destroyCar(car);
+    this.cars = [];
+    this.player = { ...START, angle: Math.PI };
+    this.driving = null;
+    this.near = null;
+    this.level = level;
+    this.levelStartMoney = money;
+    this.levelStartTotal = totalDelivered;
+    this.money = money;
+    this.totalDelivered = totalDelivered;
+    this.delivered = 0;
+    this.goal = Math.min(10, 2 + level * 2);
+    this.remaining = Math.max(180, 315 - level * 15);
+    this.noticeTime = 0;
+    this.impactActive = false;
+
+    this.finished = false;
+    this.levelComplete = false;
+    this.speed = 0;
+    this.playerArt.stop().setFrame('idle');
+    this.slotQueue = Phaser.Utils.Array.Shuffle(SLOTS.map((_, i) => i)).slice(0, this.goal);
+    this.saveCareer(level, money, totalDelivered);
+    ui.money.textContent = this.money;
+    ui.level.textContent = this.level;
+    ui.deliveries.textContent = `0/${this.goal}`;
+    ui.happiness.textContent = '100';
+    ui.notice.hidden = true;
+    this.spawnCar();
+    this.updatePlayerArt();
+    this.updateStatus();
+  }
+
+  destroyCar(car) {
+    car.door?.destroy();
+    car.art.destroy();
+    car.customer?.destroy();
+    car.bubble?.destroy();
+    car.returnBubble?.destroy();
+  }
+
+  carBox(car, x = car.x, y = car.y, angle = car.angle) {
+    return { x, y, angle, w: car.width - 2, h: car.length - 2 };
+  }
+
+  clearBox(box, ignored = null) {
+    const cos = Math.cos(box.angle || 0);
+    const sin = Math.sin(box.angle || 0);
+    const ex = Math.abs(cos) * box.w / 2 + Math.abs(sin) * box.h / 2;
+    const ey = Math.abs(sin) * box.w / 2 + Math.abs(cos) * box.h / 2;
+    if (box.x - ex < 0 || box.x + ex > WIDTH || box.y - ey < 0 || box.y + ey > HEIGHT) return false;
+    if (WALLS.some((wall) => overlaps(box, wall))) return false;
+    return !this.cars.some((car) => car !== ignored && overlaps(box, this.carBox(car)));
+  }
+
+  clearFoot(x, y, ignored = null) {
+    const box = { x, y, w: 18, h: 18 };
+    return this.clearBox(box, ignored);
+  }
+
+  makeBubble(x, y, text) {
+    const bubble = this.add.container(x, y).setDepth(6);
+    const shape = this.add.graphics();
+    shape.fillStyle(0x4c301b).fillRoundedRect(-24, -13, 48, 23, 7);
+    shape.fillTriangle(-5, 8, 5, 8, 0, 15);
+    shape.fillStyle(0xfff1d3).fillRoundedRect(-22, -11, 44, 19, 5);
+    const label = this.add.text(0, -2, text, {
+      fontFamily: 'Luckiest Guy, Arial', fontSize: '14px', fontStyle: 'normal', color: '#422811',
+    }).setOrigin(.5);
+    bubble.add([shape, label]);
+    return bubble;
+  }
+
+  drawDoor(car, openness) {
+    if (!car.door) return;
+    const door = car.door;
+    door.clear();
+    if (openness <= 0) return;
+    const hingeX = -car.width * .42;
+    const hingeY = -17;
+    const length = 24;
+    const angle = openness * 1.05;
+    const endX = hingeX - Math.sin(angle) * length;
+    const endY = hingeY + Math.cos(angle) * length;
+    door.fillStyle(0x263640).lineStyle(2, 0x17252b);
+    door.fillPoints([
+      { x: hingeX, y: hingeY },
+      { x: endX, y: endY },
+      { x: endX - 3, y: endY + 3 },
+      { x: hingeX - 3, y: hingeY + 3 },
+    ], true);
+    door.lineBetween(hingeX, hingeY, endX, endY);
+    door.setPosition(car.x, car.y).setRotation(car.angle);
+  }
+
+  spawnCar() {
+    if (!this.slotQueue.length || this.cars.some((car) => ['waiting', 'arriving'].includes(car.state))) return;
+    const position = { ...ENTRANCE, angle: -Math.PI / 2 };
+    const lane = { x: 1128, y: ENTRANCE.y, w: 300, h: 42 };
+    if (!this.clearBox(lane) || this.playerBlocks(lane)) return;
+    const slot = this.slotQueue.pop();
+    if (!this.vehicleQueue.length) this.vehicleQueue = Phaser.Utils.Array.Shuffle([...fleet]);
+    const model = this.vehicleQueue.pop();
+    const [, width, length] = model;
+    const art = vehicleArt(this, model, position.angle);
+    const door = this.add.graphics().setDepth(4.5);
+    const customer = createGuest(this, this.guestIds[this.nextGuest]);
+    this.nextGuest = (this.nextGuest + 1) % this.guestIds.length;
+    const bubble = this.makeBubble(position.x + 61, position.y + 6, `${slot + 1}!`);
+    bubble.setVisible(false);
+    const car = {
+      ...position, width, length, x: WIDTH - length / 2 - 2, opening: 0, slot, art, door, customer, bubble,
+      state: 'arriving', trip: 'parking', waitingFor: 0, happiness: 100,
+    };
+    updateWheels(car, 0);
+    this.cars.push(car);
+    art.setPosition(car.x, car.y);
+  }
+
+  playerBlocks(box) {
+    return !this.driving && overlaps(box, { ...this.player, angle: 0, w: 18, h: 18 });
+  }
+
+  advanceArrival(car, dt) {
+    if (car.x > ENTRANCE.x) {
+      const x = Math.max(ENTRANCE.x, car.x - 145 * dt);
+      const next = this.carBox(car, x);
+      if (!this.clearBox(next, car) || this.playerBlocks(next)) return;
+      car.x = x;
+      car.art.setPosition(x, car.y);
+      return;
+    }
+    car.opening = Math.min(1, car.opening + dt / .36);
+    this.drawDoor(car, car.opening);
+    car.customer.setVisible(car.opening > .1).setPosition(car.x + 16 + car.opening * 45, car.y + 12 + car.opening * 19);
+    if (car.opening === 1) {
+      car.state = 'waiting';
+      car.bubble.setVisible(true);
+    }
+  }
+
+  nearestCar() {
+    let nearest = null;
+    let closest = 52;
+    for (const car of this.cars) {
+      if (!['waiting', 'abandoned', 'ready'].includes(car.state)) continue;
+      const d = distance(this.player, car);
+      if (d < closest) { nearest = car; closest = d; }
+    }
+    return nearest;
+  }
+
+  interact() {
+    if (this.paused) return;
+    if (this.driving) {
+      if (Math.abs(this.speed) > 15) return;
+      const car = this.driving;
+      const spot = this.exitSpot(car);
+      if (!spot) return;
+      this.player = { ...spot, angle: car.angle };
+      car.state = 'abandoned';
+      this.driving = null;
+      this.speed = 0;
+      this.updatePlayerArt();
+      this.chime();
+    } else if (this.near) {
+      this.playerArt.stop().setFrame('idle');
+      this.driving = this.near;
+      if (this.driving.state === 'ready') this.driving.trip = 'delivery';
+      this.driving.state = 'driving';
+      this.drawDoor(this.driving, 0);
+      if (!this.driving.route) this.startCustomerWalk(this.driving);
+      this.driving.bubble?.destroy();
+      this.driving.returnBubble?.destroy();
+
+      this.driving.bubble = null;
+      this.driving.returnBubble = null;
+      this.updatePlayerArt();
+      this.speed = 0;
+      this.impactActive = false;
+
+      this.near = null;
+      this.chime();
+    }
+    this.updateStatus();
+  }
+
+  exitSpot(car) {
+    const cos = Math.cos(car.angle);
+    const sin = Math.sin(car.angle);
+    for (const [side, end] of [[33, 0], [-33, 0], [0, car.length/2+12], [0, -car.length/2-12], [33, 25], [-33, 25]]) {
+      const x = car.x + side * cos - end * sin;
+      const y = car.y + side * sin + end * cos;
+      if (this.clearFoot(x, y)) return { x, y };
+    }
+    return null;
+  }
+
+  parkCar() {
+    const car = this.driving;
+    const slot = SLOTS[car.slot];
+    if (!this.clearBox(this.carBox(car, slot.x, slot.y, Math.PI / 2), car)) return;
+    car.x = slot.x;
+    car.y = slot.y;
+    car.angle = Math.sin(car.angle) < 0 ? -Math.PI / 2 : Math.PI / 2;
+    updateWheels(car, 0);
+    this.parkFlash = .85;
+    this.parkedSlot = slot;
+    car.state = 'parked';
+    car.returnIn = Phaser.Math.Between(12, 22);
+    car.waitingFor = 0;
+    car.art.setPosition(car.x, car.y).setRotation(car.angle);
+    this.driving = null;
+    this.speed = 0;
+    const spot = this.exitSpot(car);
+    this.player = { ...(spot || START), angle: car.angle };
+    this.money += 5;
+    ui.money.textContent = this.money;
+    this.updatePlayerArt();
+    this.chime();
+    this.notify(`Slot ${car.slot + 1} parked · +$5`);
+  }
+
+  deliverCar() {
+    const car = this.driving;
+    const spot = this.exitSpot(car) || START;
+    const reward = car.happiness >= 80 ? 20 : 15;
+    this.money += reward;
+    this.delivered++;
+    this.totalDelivered++;
+    this.driving = null;
+    this.speed = 0;
+    this.player = { ...spot, angle: car.angle };
+    this.cars.splice(this.cars.indexOf(car), 1);
+    this.destroyCar(car);
+    ui.money.textContent = this.money;
+    ui.deliveries.textContent = `${this.delivered}/${this.goal}`;
+    this.updatePlayerArt();
+    this.chime();
+    this.notify(`Delivery complete · +$${reward}`);
+    if (this.delivered >= this.goal) {
+      this.finished = true;
+      this.levelComplete = true;
+      this.saveCareer(this.level + 1, this.money, this.totalDelivered);
+      this.showOverlay('Level complete');
+    }
+  }
+
+  notify(message, penalty = false) {
+    ui.notice.textContent = message;
+    ui.notice.classList.toggle('penalty', penalty);
+    ui.notice.hidden = false;
+    this.noticeTime = 2.2;
+  }
+
+  startCustomerWalk(car) {
+    // Keep each guest on the tiled terrace until their vehicle is delivered.
+    const lane = car.slot % 5;
+    const y = 282 + lane * 23;
+    const x = car.slot < 5 ? 1015 : 1088;
+    car.route = [{ x: 1091, y: 249 }, { x: 1088, y: 271 }, { x, y }, { x: x + 58, y }];
+    car.step = 0;
+    car.waypoint = 0;
+  }
+
+  walkCustomer(car, dt) {
+    const guest = car.customer;
+    const target = car.route[car.waypoint];
+    const angle = Math.atan2(target.y - guest.y, target.x - guest.x);
+    const remaining = distance(guest, target);
+    const travel = Math.min(remaining, dt * 47);
+    guest.x += Math.cos(angle) * travel;
+    guest.y += Math.sin(angle) * travel;
+    guest.setRotation(angle - Math.PI / 2);
+    stepGuest(car, travel);
+    if (remaining <= travel) car.waypoint = car.waypoint === 3 ? 2 : car.waypoint + 1;
+  }
+
+  updateCustomers(dt) {
+    let happiness = 0;
+    for (const car of this.cars) {
+      if (car.state === 'arriving') this.advanceArrival(car, dt);
+      if (car.route) this.walkCustomer(car, dt);
+      if (car.state === 'parked') {
+        car.returnIn -= dt;
+        if (car.returnIn <= 0) {
+          car.state = 'ready';
+          car.trip = 'delivery';
+          car.waitingFor = 0;
+          car.returnBubble = this.makeBubble(car.x + 34, car.y - 20, `R ${car.slot + 1}`);
+          this.notify(`Customer requests slot ${car.slot + 1} for return`);
+          this.chime();
+        }
+      }
+      if (car.state === 'waiting' || car.state === 'ready' ||
+          car.state === 'abandoned' || car.state === 'driving') {
+        car.waitingFor += dt;
+        if (car.waitingFor > 20) car.happiness = Math.max(0, car.happiness - dt * .8);
+      }
+      happiness += car.happiness;
+    }
+    ui.happiness.textContent = this.cars.length ? Math.round(happiness / this.cars.length) : 100;
+    const returning = this.cars.find((car) => car.state === 'ready' ||
+      (car.state === 'driving' || car.state === 'abandoned') && car.trip === 'delivery');
+
+    this.returnBubble.setVisible(Boolean(returning));
+    if (returning) this.returnBubble.list[1].setText(`R ${returning.slot + 1}`);
+  }
+
+  updatePlayerArt() {
+    this.playerShadow.setVisible(!this.driving).setPosition(this.player.x + 4, this.player.y + 7);
+    this.playerArt.setVisible(!this.driving).setPosition(this.player.x, this.player.y)
+      .setRotation(this.player.angle - Math.PI);
+  }
+
+  updateStatus() {
+    let title = 'Valet Parking 3';
+    let message = 'Walk to a customer and press Space to take their car.';
+    if (this.driving) {
+      if (this.driving.trip === 'delivery') {
+        title = `Return slot ${this.driving.slot + 1}`;
+        message = 'Stop facing right in the lower tiled RETURN lane.';
+      } else {
+        title = `Parking slot ${this.driving.slot + 1}`;
+        message = 'Drive to the numbered slot and stop. Space exits when stopped.';
+      }
+    } else if (this.near) {
+      title = this.near.trip === 'delivery' ? `Return · Slot ${this.near.slot + 1}` : `Customer · Slot ${this.near.slot + 1}`;
+      message = this.near.trip === 'delivery' ? 'Press Space to retrieve this car.' : 'Press Space to take this car.';
+    } else {
+      const ready = this.cars.find((car) => car.state === 'ready');
+      if (ready) message = `Customer requests slot ${ready.slot + 1}. Retrieve it for return.`;
+    }
+    if (ui['status-title'].textContent !== title) ui['status-title'].textContent = title;
+    if (ui.status.textContent !== message) ui.status.textContent = message;
+  }
+
+  showOverlay(title) {
+    this.paused = true;
+    this.playerArt.anims.pause();
+    this.tweens.pauseAll();
+    keys.clear();
+    touch.clear();
+    useRequested = false;
+    ui['overlay-title'].textContent = title;
+    ui['overlay-message'].textContent = this.finished
+      ? `Level ${this.level} · ${this.delivered}/${this.goal} deliveries · $${this.money}`
+      : 'Your shift is on hold.';
+    ui.resume.hidden = this.finished && !this.levelComplete;
+    ui.resume.dataset.action = this.levelComplete ? 'next' : 'play';
+    ui.resume.textContent = this.levelComplete ? 'Next level' : 'Resume';
+    ui.overlay.hidden = false;
+  }
+
+  resumeGame() {
+    keys.clear();
+    touch.clear();
+    useRequested = false;
+    this.tweens.resumeAll();
+    this.playerArt.anims.resume();
+    this.paused = false;
+    ui.overlay.hidden = true;
+  }
+
+  walk(dt) {
+    const dx = Number(pressed('right')) - Number(pressed('left'));
+    const dy = Number(pressed('down')) - Number(pressed('up'));
+    this.playerMoving = Boolean(dx || dy);
+    if (!dx && !dy) return;
+    const speed = pressed('run') ? 230 : 135;
+    const step = speed * dt / Math.hypot(dx, dy);
+    if (this.clearFoot(this.player.x + dx * step, this.player.y)) this.player.x += dx * step;
+    if (this.clearFoot(this.player.x, this.player.y + dy * step)) this.player.y += dy * step;
+    this.player.angle = Math.atan2(dx, -dy);
+    this.updatePlayerArt();
+  }
+
+  animateValet() {
+    if (this.playerMoving) {
+      this.playerArt.play(pressed('run') ? 'valet-run' : 'valet-walk', true);
+    } else {
+      this.playerArt.stop().setFrame('idle');
+    }
+  }
+
+  drive(dt) {
+    const car = this.driving;
+    const initialSpeed = Math.abs(this.speed);
+    const throttle = Number(pressed('up')) - Number(pressed('down'));
+    const steer = Number(pressed('right')) - Number(pressed('left'));
+    if (pressed('brake')) this.speed *= Math.max(0, 1 - 12 * dt);
+    else if (throttle) this.speed = Phaser.Math.Clamp(this.speed + throttle * 260 * dt, -140, 250);
+    else this.speed *= Math.max(0, 1 - 2.1 * dt);
+    if (Math.abs(this.speed) < 1) this.speed = 0;
+    // Resolve motion in short arcs, including rotation of the bumper corners.
+    const travel = this.speed * dt;
+    const count = Math.ceil(Math.abs(travel));
+    const step = travel / (count || 1);
+    for (let i = 0; i < count; i++) {
+      const angle = car.angle + steer * step / 78;
+      const dx = Math.sin(angle) * step;
+      const dy = -Math.cos(angle) * step;
+      const x = car.x + dx, y = car.y + dy;
+      if (this.clearBox(this.carBox(car, x, y, angle), car)) {
+        Object.assign(car, { x, y, angle });
+        continue;
+      }
+      if (Math.abs(this.speed) > 1 && !this.impactActive) {
+        const cost = Math.min(15, 4 + this.level);
+        this.money -= cost;
+        car.happiness = Math.max(0, car.happiness - 8);
+        ui.money.textContent = this.money;
+        this.notify(`Collision · -$${cost}`, true);
+        this.impactActive = true;
+
+      }
+      // Allow a shallow scrape along the wall, never a sideways push
+      // through a head-on obstruction. Keep the last safe heading.
+      const alongX = Math.abs(dx) > Math.abs(dy);
+      const slide = this.carBox(car, alongX ? x : car.x, alongX ? car.y : y);
+      if (Math.max(Math.abs(dx), Math.abs(dy)) > Math.abs(step) * .85 &&
+          this.clearBox(slide, car)) {
+        car.x = slide.x;
+        car.y = slide.y;
+        this.speed *= .75;
+      } else {
+        this.speed = 0;
+      }
+      break;
+    }
+    car.art.setPosition(car.x, car.y).setRotation(car.angle);
+    updateWheels(car, steer);
+    this.tracks.record(car, initialSpeed, pressed('brake') || throttle * this.speed < 0, steer);
+    if (this.impactActive) {
+      const clearance = this.carBox(car);
+      clearance.w += 6;
+      clearance.h += 6;
+      if (this.clearBox(clearance, car)) this.impactActive = false;
+    }
+    if (car.trip === 'delivery') {
+      if (Math.abs(car.x - RETURN.x) < 16 && Math.abs(car.y - RETURN.y) < 10 &&
+          Math.sin(car.angle) > .97 && Math.abs(this.speed) < 12) this.deliverCar();
+      return;
+    }
+    const slot = SLOTS[car.slot];
+    if (aligned(car, slot) && Math.abs(this.speed) < 12) this.parkCar();
+  }
+
+  update(_time, delta) {
+    if (this.paused) return;
+    const dt = Math.min(delta / 1000, .04);
+    if (this.noticeTime > 0) {
+      this.noticeTime -= dt;
+      if (this.noticeTime <= 0) ui.notice.hidden = true;
+    }
+    this.remaining = Math.max(0, this.remaining - dt);
+    const seconds = String(Math.ceil(this.remaining));
+    if (ui.time.textContent !== seconds) ui.time.textContent = seconds;
+    if (!this.remaining) {
+      this.finished = true;
+      this.showOverlay('Time up');
+      return;
+    }
+    this.tracks.age(dt);
+    this.parkFlash -= dt;
+    if (!this.driving) this.tracks.previous = null;
+    this.updateCustomers(dt);
+    this.spawnCar();
+    if (this.driving) this.drive(dt);
+    else {
+      this.walk(dt);
+      this.animateValet(dt);
+      this.near = this.nearestCar();
+    }
+    if (useRequested) {
+      useRequested = false;
+      this.interact();
+    }
+    this.highlights.clear();
+    this.marker.setVisible(this.parkFlash > 0);
+    if (this.parkFlash > 0) this.marker.setTexture('ready').setPosition(this.parkedSlot.x, this.parkedSlot.y);
+    const target = this.driving || this.near;
+    if (target) {
+      const slot = target.trip === 'delivery' && this.driving ? RETURN : SLOTS[target.slot];
+      if (slot === RETURN) {
+        this.highlights.lineStyle(3, 0xffcc55).strokeRoundedRect(slot.x-55,slot.y-22,110,44,5);
+      } else if (target.trip === 'parking') {
+        const ready = this.driving && aligned(target, slot);
+        this.marker.setVisible(true).setPosition(slot.x,slot.y).setTexture(ready ? 'ready' : 'target');
+      }
+      if (this.near && !this.driving) {
+        this.highlights.lineStyle(2, 0xffcc55, .95)
+          .strokeCircle(this.near.x, this.near.y, this.near.length / 2 + 4);
+      }
+    }
+    this.updateStatus();
   }
 }
 
-new Phaser.Game({
+document.fonts.load('16px "Luckiest Guy"').catch(() => {}).then(() => new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  width: 800,
-  height: 600,
-  backgroundColor: '#20242c',
-  scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
-  },
-  scene: [MainScene],
-});
+  width: WIDTH * RENDER_SCALE,
+  height: HEIGHT * RENDER_SCALE,
+  backgroundColor: '#a6815b',
+  render: { antialias: true, roundPixels: false },
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scene: [ValetScene],
+}));

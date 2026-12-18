@@ -1,0 +1,63 @@
+#front {position:absolute; inset:0; z-index:10; background:#132017; isolation:isolate; text-align:center; color:#fff6dc}
+#front::before {content:''; position:absolute; inset:0; z-index:-1; background:url('/assets/title.svg') center/cover}
+#front:has(#home:not([hidden]))::before {filter:saturate(.72)}
+#front [hidden], #front[hidden] {display:none}
+.game-window:has(#front:not([hidden])) > :not(#front,#game) {visibility:hidden}
+#home,#loading {position:absolute; inset:0 auto 0 0; width:38%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.6cqw}
+.brand {margin:0 0 2.6cqw; font-size:10.4cqw; line-height:.87; transform:rotate(-6deg) skew(-6deg); color:#fff2bf; paint-order:stroke fill; -webkit-text-stroke:.8cqw #391c0b; text-shadow:0 .5cqw #b54812,0 .95cqw #311505,0 1.2cqw 1cqw #0009}
+.brand span {display:block; font-size:6.65cqw; color:#ff9a20}
+.brand b {font-size:8.2cqw; color:#ffda55}
+#front button, .overlay-card button {border:.26cqw solid #ffdc99; border-radius:1.3cqw; background:linear-gradient(#754227,#3f1e0c); box-shadow:0 .42cqw #281008,0 .65cqw .85cqw #12090388,inset 0 .21cqw #fff3; font-size:2.2cqw; width:22cqw; padding:1.12cqw 0 .72cqw; text-shadow:0 .2cqw #60230f; transition:transform .12s,filter .12s}
+#front #play,#front #back, .overlay-card #resume, .overlay-card #resume[hidden] ~ #restart {background:linear-gradient(#ffb931,#f1660b); border-color:#fff0c2; box-shadow:0 .48cqw #9c3709,0 .8cqw 1cqw #18090199,inset 0 .22cqw #fff5}
+#front #play {font-size:3.4cqw}
+
+:is(#front,.overlay-card) button:is(:hover,:focus-visible) {filter:brightness(1.18);transform:translateY(-.18cqw)}
+:is(#front,.overlay-card) button:active {transform:translateY(.3cqw)}
+#loading {width:100%; background:#20150ce8; font-size:2cqw}
+#meter {appearance:none; width:34cqw;height:1.8cqw;border:.2cqw solid #ffdb92; border-radius:2cqw; overflow:hidden; background:#361d0a}
+#meter::-webkit-progress-bar {background:#361d0a}
+#meter::-webkit-progress-value {background:repeating-linear-gradient(115deg,#ff9415 0 1cqw,#ffb538 1cqw 2cqw)}
+#manual {position:absolute; inset:0; background:#1b1008cf; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:1.8cqw}
+#manual h2 {margin:0;font-size:5cqw;text-shadow:0 .32cqw #b3490d}
+.lessons {display:flex; width:91%; gap:2cqw}
+.lessons article {flex:1; background:#412410; border:.2cqw solid #e5ad67; border-radius:1.3cqw; overflow:hidden; box-shadow:0 .5cqw #271408}
+.lessons canvas {display:block;width:100%;border-bottom:.2cqw solid #e5ad67}
+.lessons h3 {color:#ffc15b;font-size:2.15cqw;margin:1.25cqw 0 .6cqw}
+#manual p {margin:0;font-size:1.55cqw}
+#manual article p {font:600 1.32cqw/1.32 system-ui; padding:0 1.15cqw 1.4cqw}
+#manual b {color:#ffcf7d}
+
+/* Local Game icon Pack1. Tint the blue controls to match the orange HUD. */
+#menu, #home-button { --icon: url('./Icons/Game icon Pack1/200px/menue.png'); }
+#pause { --icon: url('./Icons/Game icon Pack1/200px/pause.png'); }
+#play, #resume { --icon: url('./Icons/Game icon Pack1/200px/play.png'); }
+#guide { --icon: url('./Icons/Game icon Pack1/200px/info.png'); }
+#restart, #retry, #play[data-action="retry"] { --icon: url('./Icons/Game icon Pack1/200px/replay.png'); }
+#back, [data-key="left"] { --icon: url('./Icons/Game icon Pack1/200px/prev.png'); }
+[data-action="next"]:is(#play,#resume), [data-key="up"], [data-key="down"], [data-key="right"] {
+  --icon: url('./Icons/Game icon Pack1/200px/next.png');
+}
+#front button::before, .overlay-card button::before, #menu::before, #pause::before, .direction-pad button::before, .balance::before {
+  content: '';
+  display: inline-block;
+  width: 1.18em;
+  height: 1.18em;
+  margin-right: .35em;
+  vertical-align: -.23em;
+  background: var(--icon) center / contain no-repeat;
+  filter: hue-rotate(-176deg);
+}
+#menu, #pause, .direction-pad button { background: transparent; border: 0; padding: 0; box-shadow: none; }
+.direction-pad button { width: max(32px, 5cqw); aspect-ratio: 1; }
+#menu::before, #pause::before, .direction-pad button::before {
+  display: block; width: 100%; height: 100%; margin: 0;
+}
+.direction-pad [data-key="up"]::before { transform: rotate(-90deg); }
+.direction-pad [data-key="down"]::before { transform: rotate(90deg); }
+.balance::before {
+  --icon: url('./Icons/Game icon Pack1/200px/coin.png');
+  filter: none;
+  margin-right: .2em;
+}
+.currency { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+#front #play[data-action="next"] { font-size: 2.55cqw; }

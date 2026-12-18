@@ -1,0 +1,93 @@
+import './menu.css';
+
+const el = id => document.getElementById(id);
+export function trackLoading(scene) {
+  scene.load.image('title', '/assets/title.svg');
+  scene.load.on('progress', fraction => {
+    const progress = Math.floor(fraction * 100);
+    el('meter').value = progress;
+    el('percent').textContent = 'Loading ' + progress + '%';
+  });
+  scene.load.on('loaderror', () => {
+    el('retry').hidden = false;
+    el('retry').onclick = () => location.reload();
+    scene.load.off('progress');
+    el('percent').textContent = 'Could not load the game';
+  });
+}
+
+function illustrate(scene) {
+  const image = key => scene.textures.get(key).getSourceImage();
+  document.querySelectorAll('.lessons canvas').forEach((canvas,i) => {
+    const c = canvas.getContext('2d');
+    c.scale(2,2);
+    const x = i === 1 ? 63 : 937;
+    const y = i === 1 ? 149 : 143;
+    c.drawImage(image('map'), -x, -y, 1280,720);
+    const cx = i === 1 ? 130 : 93;
+    const cy = [40,60,88][i];
+    if (i) {
+      c.strokeStyle = '#ffd052';
+      c.lineWidth = 3;
+      c.strokeRect(cx-55,cy-22,110,44);
+    }
+    c.save();
+    c.translate(cx,cy);
+    c.rotate(i === 2 ? Math.PI/2 : -Math.PI/2);
+    c.shadowBlur = 8;
+    c.shadowOffsetY = 5;
+    c.shadowColor = '#241306aa';
+    c.drawImage(image('sport-body'),-21,-37,42,74);
+    c.restore();
+    c.font = '18px "Luckiest Guy"';
+    if (!i) {
+      c.drawImage(image('valet'),720,0,180,218,62,67,34,41);
+      c.drawImage(image('customer-1'),720,0,180,218,143,51,31,38);
+      c.fillStyle = '#fff4d5';
+      c.beginPath();
+      c.roundRect(138,21,42,26,8);
+      c.fill();
+      c.fillStyle = '#412610';
+      c.fillText('2!',151,41);
+    } else if (i === 2) {
+      c.fillStyle = '#412610';
+      c.fillRect(155,74,82,29);
+      c.fillStyle = '#ffdb83';
+      c.fillText('RETURN',160,96);
+      c.fillText('→',218,95);
+    }
+  });
+}
+
+export function setupMenu(scene) {
+  const front = el('front');
+  let started = false;
+  function show(page) {
+    for (const id of ['loading','home','manual']) el(id).hidden = id !== page;
+  }
+  function open() {
+    if (!el('retry').hidden) return;
+    scene.showOverlay('Paused');
+    el('overlay').hidden = true;
+    front.hidden = false;
+    el('play').textContent = scene.finished ? (scene.levelComplete ? 'Next level' : 'Retry') : started ? 'Resume' : 'Play';
+    el('play').dataset.action = scene.finished ? (scene.levelComplete ? 'next' : 'retry') : 'play';
+    show('home');
+  }
+  el('play').onclick = () => {
+    started = true;
+    front.hidden = true;
+    if (scene.finished && !scene.levelComplete) el('restart').click();
+    else el('resume').click();
+  };
+  el('guide').onclick = () => show('manual');
+  el('back').onclick = () => show('home');
+  el('home-button').onclick = open;
+  illustrate(scene);
+  return { open, handleEscape() {
+    if (front.hidden) return false;
+    if (!el('manual').hidden) show('home');
+    else if (started && !scene.finished) el('play').click();
+    return true;
+  }};
+}
