@@ -27,7 +27,7 @@ const DROP_OFFS = [
   { x: 1022, angle: -Math.PI / 2 },
   { x: 1100, angle: -Math.PI / 2 },
 ];
-const RETURN = { x: 383, y: 565 };
+const RETURN = { x: 383, y: 565, width: 112, length: 126 };
 const STARTING_BALANCE = 10;
 const OBSTACLES = [
   { x: 0, y: 0, w: 1280, h: 78 },
@@ -208,9 +208,9 @@ class ValetScene extends Phaser.Scene {
     this.playerArt = createValet(this);
     this.playerShadow = personShadow(this, this.playerArt);
     this.returnMarker = this.add.graphics().setDepth(1);
-    this.returnMarker.lineStyle(3, 0xffca65, .95).strokeRoundedRect(RETURN.x - 25, RETURN.y - 55, 50, 110, 6);
+    this.returnMarker.lineStyle(3, 0xffca65, .95).strokeRoundedRect(RETURN.x - RETURN.width / 2, RETURN.y - RETURN.length / 2, RETURN.width, RETURN.length, 6);
 
-    this.returnLabel = this.add.text(RETURN.x, RETURN.y - 68, 'RETURN', {
+    this.returnLabel = this.add.text(RETURN.x, RETURN.y - RETURN.length / 2 - 13, 'RETURN', {
       fontFamily: 'Luckiest Guy, Arial', fontSize: '13px', fontStyle: 'normal', color: '#fff0c5',
       backgroundColor: '#513018',
     }).setOrigin(.5).setDepth(3);
@@ -654,7 +654,7 @@ class ValetScene extends Phaser.Scene {
     if (this.driving) {
       if (this.driving.trip === 'delivery') {
         title = `Return slot ${this.driving.slot + 1}`;
-        message = 'Stop facing down in the RETURN bay by the exit.';
+        message = 'Slow to a stop inside the RETURN bay, facing the exit.';
       } else {
         title = `Parking slot ${this.driving.slot + 1}`;
         message = 'Drive to the numbered slot and stop. Space exits when stopped.';
@@ -853,8 +853,9 @@ class ValetScene extends Phaser.Scene {
       if (this.clearBox(clearance, car)) this.impactActive = false;
     }
     if (car.trip === 'delivery') {
-      if (Math.abs(car.x - RETURN.x) < 10 && Math.abs(car.y - RETURN.y) < 16 &&
-          Math.cos(car.angle) < -.97 && Math.abs(this.speed) < 12) this.deliverCar();
+      if (Math.abs(car.x - RETURN.x) <= RETURN.width / 2 &&
+          Math.abs(car.y - RETURN.y) <= RETURN.length / 2 &&
+          Math.cos(car.angle) <= -Math.cos(Math.PI / 5) && Math.abs(this.speed) < 18) this.deliverCar();
       return;
     }
     const slot = SLOTS[car.slot];
@@ -927,7 +928,7 @@ class ValetScene extends Phaser.Scene {
     if (target) {
       const slot = target.trip === 'delivery' && this.driving ? RETURN : SLOTS[target.slot];
       if (slot === RETURN) {
-        this.highlights.lineStyle(3, 0xffcc55).strokeRoundedRect(slot.x-25,slot.y-55,50,110,5);
+        this.highlights.lineStyle(3, 0xffcc55).strokeRoundedRect(slot.x - slot.width / 2, slot.y - slot.length / 2, slot.width, slot.length,5);
       } else if (target.trip === 'parking') {
         const ready = this.driving && aligned(target, slot);
         this.marker.setVisible(true).setScale(1 / 3).setAlpha(1).setPosition(slot.x,slot.y).setTexture(ready ? 'ready' : 'target');

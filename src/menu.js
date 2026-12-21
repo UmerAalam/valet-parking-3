@@ -29,7 +29,7 @@ function illustrate(scene) {
     if (i) {
       c.strokeStyle = '#ffd052';
       c.lineWidth = 3;
-      if (i === 2) c.strokeRect(cx-25,cy-55,50,110);
+      if (i === 2) c.strokeRect(cx-56,cy-63,112,126);
       else c.strokeRect(cx-55,cy-22,110,44);
     }
     c.save();
@@ -52,10 +52,10 @@ function illustrate(scene) {
       c.fillText('2!',151,41);
     } else if (i === 2) {
       c.fillStyle = '#412610';
-      c.fillRect(155,74,82,29);
+      c.fillRect(167,74,73,29);
       c.fillStyle = '#ffdb83';
-      c.fillText('RETURN',160,96);
-      c.fillText('↓',218,95);
+      c.fillText('RETURN',171,96);
+      c.fillText('↓',226,95);
     }
   });
 }
