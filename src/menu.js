@@ -64,7 +64,7 @@ export function setupMenu(scene) {
   const front = el('front');
   let started = false;
   function show(page) {
-    for (const id of ['loading','home','manual']) el(id).hidden = id !== page;
+    for (const id of ['loading','home','manual','controls']) el(id).hidden = id !== page;
   }
   function open() {
     if (!el('retry').hidden) return;
@@ -75,19 +75,40 @@ export function setupMenu(scene) {
     el('play').dataset.action = scene.finished ? (scene.levelComplete ? 'next' : 'retry') : 'play';
     show('home');
   }
-  el('play').onclick = () => {
+  function beginShift() {
     started = true;
     front.hidden = true;
     if (scene.finished && !scene.levelComplete) el('restart').click();
     else el('resume').click();
   };
+  el('begin-shift').onclick = beginShift;
+  el('play').onclick = () => {
+    if (started) beginShift();
+    else {
+      show('controls');
+      el('begin-shift').focus();
+    }
+  };
+  window.addEventListener('keydown', event => {
+    if (event.code !== 'Space' || event.ctrlKey || event.altKey || event.metaKey) return;
+    let action;
+    if (!front.hidden) {
+      action = ['begin-shift', 'play', 'back', 'retry'].map(el)
+        .find(button => !button.hidden && !button.closest('[hidden]'));
+    } else if (!el('overlay').hidden) {
+      action = el('resume').hidden ? el('restart') : el('resume');
+    } else return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!event.repeat) action?.click();
+  }, true);
   el('guide').onclick = () => show('manual');
   el('back').onclick = () => show('home');
   el('home-button').onclick = open;
   illustrate(scene);
   return { open, handleEscape() {
     if (front.hidden) return false;
-    if (!el('manual').hidden) show('home');
+    if (!el('manual').hidden || !el('controls').hidden) show('home');
     else if (started && !scene.finished) el('play').click();
     return true;
   }};

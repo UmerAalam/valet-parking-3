@@ -2,6 +2,15 @@ const leafOrigins = [[115,105], [660,100], [1020,425], [552,655], [1155,669]];
 const dustColors = [0xc2a17b, 0xd2b78e, 0xebd3a7];
 const random = (min, max) => min + Math.random() * (max - min);
 
+export function courtyardSurface(x, y) {
+  const entrance = x >= 952 && x <= 1180 && y >= 160 && y < 255;
+  const terrace = x >= 945 && y >= 255 && y <= 405;
+  const exitPatio = x <= 305 && y >= 486;
+  if (entrance || terrace || exitPatio) return 'tile';
+  if (x > 1180 && y >= 160 && y < 255) return 'asphalt';
+  return 'gravel';
+}
+
 export class CourtyardEffects {
   constructor(scene) {
     this.scene = scene;
@@ -12,6 +21,7 @@ export class CourtyardEffects {
 
   clear() {
     this.particles = [];
+    this.footprints = [];
     this.dustDelay = 0;
     this.leafDelay = .6;
     this.ground.clear();
@@ -31,14 +41,36 @@ export class CourtyardEffects {
     this.dustDelay = .12 - slip * .055;
     const cos = Math.cos(car.angle), sin = Math.sin(car.angle);
     for (const wheel of car.art.list.slice(1,5)) {
-      if (wheel.y * speed < 0) continue;
+      const trailingWheel = wheel.y * speed >= 0;
+      if (!trailingWheel && slip < .65) continue;
       const x = car.x + wheel.x * cos - wheel.y * sin;
       const y = car.y + wheel.x * sin + wheel.y * cos;
-      if (x > 950 && y > 160 && y < 255) continue;
+      if (courtyardSurface(x,y) !== 'gravel') continue;
       this.particle('dust', x, y, -sin * speed * .1 + random(-10,10),
         cos * speed * .1 + random(-10,10), random(.38,.78),
         3 + intensity * 2 + slip * 2, dustColors[Math.floor(random(0,3))]);
+      if (intensity > .48 && Math.random() < .25 + slip * .4) {
+        this.particle('grit', x, y, -sin * speed * .18 + random(-16,16),
+          cos * speed * .18 + random(-16,16), random(.13,.36), random(.65,1.4), 0x80684d);
+      }
     }
+  }
+
+  footfall(x, y, heading, side, running) {
+    if (x < 0 || x > 1280 || y < 0 || y > 720) return;
+    const sin = Math.sin(heading), cos = Math.cos(heading);
+    x += cos * side * 4 + sin * 4;
+    y += sin * side * 4 - cos * 4;
+    if (courtyardSurface(x,y) !== 'gravel') return;
+    if (this.footprints.length >= 64) this.footprints.shift();
+    this.footprints.push({x,y,sin,cos,age:0});
+    const kick = running ? 21 : 9;
+    for (let i = 0; i < (running ? 3 : 1); i++) {
+      this.particle('dust',x,y,-sin*kick+random(-5,5),cos*kick+random(-5,5),
+        random(.19,.39),random(1.3,2.6),0xdac19e);
+    }
+    if (running && Math.random() < .5)
+      this.particle('grit',x,y,-sin*kick,cos*kick,.22,1,0x917657);
   }
 
   impact(car, dx, dy, strength) {
@@ -107,6 +139,17 @@ export class CourtyardEffects {
     }
     this.ground.clear();
     this.air.clear();
+    this.footprints = this.footprints.filter(print => {
+      print.age += dt;
+      if (print.age >= 3) return false;
+      const alpha = (1 - print.age / 3) * .16;
+      this.ground.lineStyle(2.2,0x60462d,alpha)
+        .lineBetween(print.x - print.sin * 2,print.y + print.cos * 2,
+          print.x + print.sin * 2,print.y - print.cos * 2);
+      this.ground.fillStyle(0x90745a,alpha)
+        .fillCircle(print.x+print.sin*2,print.y-print.cos*2,1.4);
+      return true;
+    });
     this.particles = this.particles.filter(p => {
       p.age += dt;
       if (p.age >= p.life) return false;
@@ -117,6 +160,10 @@ export class CourtyardEffects {
         const radius = p.size * (1.7 - fade);
         this.ground.fillStyle(p.color, fade * .17).fillCircle(p.x,p.y,radius);
         this.ground.fillStyle(p.color, fade * .12).fillCircle(p.x,p.y,radius*.65);
+      } else if (p.kind === 'grit') {
+        const lift = Math.sin(fade * Math.PI) * 4;
+        this.ground.fillStyle(0x31281d,fade*.18).fillCircle(p.x,p.y,p.size);
+        this.air.fillStyle(p.color,fade*.75).fillCircle(p.x,p.y-lift,p.size);
       } else if (p.kind === 'smoke' || p.kind === 'flash') {
         this.air.fillStyle(p.color, fade * (p.kind === 'flash' ? .8 : .39))
           .fillCircle(p.x,p.y,p.size*(1.7-fade));

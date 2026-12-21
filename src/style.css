@@ -94,7 +94,7 @@ button:focus-visible { outline: 3px solid #fff1a9; outline-offset: 2px; }
 .game-hud #fog { border-radius: 8px; width: auto; padding: 0 .6cqw; font-size: clamp(9px, 1.2cqw, 16px); }
 #fog-layer { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at 15% 25%, #edf4eada, transparent 65%), radial-gradient(ellipse at 85% 75%, #e3eee0d0, transparent 60%); transition: opacity .3s; }
 #fog-layer.active { opacity: .8; }
-.status-panel, .key-hints {
+.status-panel {
   position: absolute;
   z-index: 2;
   bottom: 1.6%;
@@ -105,9 +105,7 @@ button:focus-visible { outline: 3px solid #fff1a9; outline-offset: 2px; }
 }
 .status-panel { left: 1.4%; display: flex; flex-direction: column; gap: .2cqw; padding: .65cqw 1cqw; max-width: 23%; }
 .status-panel strong { color: #ffcb78; font-size: clamp(11px, 1.55cqw, 22px); line-height: 1.1; }
-.status-panel span, .key-hints { font-size: clamp(9px, 1.12cqw, 16px); line-height: 1.25; }
-.key-hints { right: 1.4%; display: flex; gap: .8cqw; padding: .7cqw 1cqw; }
-.key-hints b { color: #ffca75; }
+.status-panel span { font-size: clamp(9px, 1.12cqw, 16px); line-height: 1.25; }
 .overlay { position: absolute; z-index: 6; inset: 0; display: grid; place-items: center; background: #261708b5; }
 .overlay[hidden] { display: none; }
 .overlay-card {
@@ -134,9 +132,17 @@ button:focus-visible { outline: 3px solid #fff1a9; outline-offset: 2px; }
 .touch-actions { display: flex; align-items: end; gap: 5px; }
 @media (pointer: coarse) {
   .touch-controls { display: flex; }
-  .key-hints { display: none; }
   .status-panel { bottom: auto; top: 12%; left: 1.4%; max-width: 42%; }
 }
-
-.game-hud #headlights { width: auto; padding: 0 .8cqw; border-radius: 8px; font-size: clamp(10px, 1.3cqw, 20px); }
-#headlights[aria-pressed="false"], #headlights:disabled { filter: saturate(.35); }
+/* Balance, level, happiness and timer keep their allocated HUD space. */
+.game-hud { display: grid; grid-template-columns: 1fr auto 1fr; }
+.game-hud > .right { justify-self: end; }
+.game-hud .hud-pill,
+.career-hud .career-pill {
+  flex: 0 0 auto;
+  padding-inline: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+.game-hud .hud-pill { width: 11cqw; }
+.career-hud .career-pill { width: 10.2cqw; }

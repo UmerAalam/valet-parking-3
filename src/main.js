@@ -1,4 +1,4 @@
-import { CourtyardEffects } from './courtyard-effects';
+import { CourtyardEffects, courtyardSurface } from './courtyard-effects';
 import { idleMotion } from './idle';
 import { GameAudio } from './audio';
 import { aligned, parkingMarker, TireTracks } from './parking';
@@ -33,7 +33,9 @@ const OBSTACLES = [
   { x: 0, y: 0, w: 1280, h: 78 },
   { x: 0, y: 78, w: 93, h: 642 },
   { x: 880, y: 0, w: 400, h: 160 },
-  { x: 945, y: 255, w: 335, h: 150 },
+  // The terrace has inset corners at both ends of the stone wall.
+  { x: 951, y: 255, w: 329, h: 149 },
+  { x: 944, y: 265, w: 7, h: 129 },
   // The roof starts above the patio, which has a rounded upper-right corner.
   { x: 0, y: 445, w: 140, h: 32 },
   { x: 0, y: 477, w: 290, h: 4 },
@@ -41,9 +43,11 @@ const OBSTACLES = [
   { x: 0, y: 486, w: 305, h: 234 },
   { x: 465, y: 480, w: 65, h: 240 },
   { x: 530, y: 610, w: 220, h: 110 },
-  { x: 1188, y: 405, w: 92, h: 315 },
+  { x: 750, y: 679, w: 52, h: 41 },
+  { x: 1084, y: 686, w: 109, h: 34 },
+  { x: 1193, y: 405, w: 87, h: 315 },
   { x: 0, y: 700, w: 1280, h: 20 },
-  ...[153, 255, 355].map(y => ({ x: 70, y, w: 232, h: 25 })),
+  ...[153, 255, 355].map(y => ({ x: 70, y, w: 232, h: 24 })),
   { x: 583, y: 282, w: 114, h: 25 },
   // Planters beside the short divider and projecting number plates.
   { x: 557, y: 282, w: 21, h: 27 },
@@ -58,7 +62,7 @@ const touch = new Set();
 let useRequested = false;
 
 const ui = Object.fromEntries([
-  'menu', 'sound', 'pause', 'headlights', 'money', 'time',
+  'menu', 'sound', 'pause', 'money', 'time',
   'status-title', 'status', 'overlay', 'overlay-title', 'overlay-message',
   'resume', 'restart', 'touch-use', 'level', 'deliveries', 'happiness', 'notice',
 ].map((id) => [id, document.getElementById(id)]));
@@ -115,6 +119,28 @@ function overlaps(a, b) {
     if (Math.abs(dx * x + dy * y) >= ra + rb) return false;
   }
   return true;
+}
+
+// Use the widest section for the cabin and narrower bumper sections.
+function bodySections(box) {
+  if (!box.taper) return [box];
+  const angle = box.angle || 0;
+  const sin = Math.sin(angle);
+  const cos = Math.cos(angle);
+  const bumperDepth = box.h * .18;
+  const offset = (box.h - bumperDepth) / 2;
+  return [
+    { ...box, h: box.h - 2 * bumperDepth },
+    ...[-offset, offset].map(end => ({
+      x: box.x - sin * end, y: box.y + cos * end,
+      w: box.w * box.taper, h: bumperDepth, angle,
+    })),
+  ];
+}
+
+function bodiesOverlap(a, b) {
+  return overlaps(a, b) &&
+    bodySections(a).some(section => bodySections(b).some(other => overlaps(section, other)));
 }
 
 function obstacleBox(rect) {
@@ -201,12 +227,6 @@ class ValetScene extends Phaser.Scene {
       this.startLevel(this.level, this.levelStartMoney, this.levelStartTotal);
       this.resumeGame();
     };
-    ui.headlights.onclick = () => {
-      const car = this.driving;
-      if (!car || this.paused) return;
-      car.headlights = car.headlights === false;
-      this.syncHeadlightButton();
-    };
     ui.sound.onclick = () => {
       this.soundEnabled = !this.soundEnabled;
       this.effects.setEnabled(this.soundEnabled);
@@ -215,7 +235,7 @@ class ValetScene extends Phaser.Scene {
     };
     window.addEventListener('keydown', (event) => {
       if (event.code === 'KeyH' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) {
-        ui.headlights.click();
+        if (this.driving && !this.paused) this.driving.headlights = this.driving.headlights === false;
         return;
       }
       if (event.code !== 'Escape' || event.repeat) return;
@@ -312,7 +332,8 @@ class ValetScene extends Phaser.Scene {
   }
 
   carBox(car, x = car.x, y = car.y, angle = car.angle) {
-    return { x, y, angle, w: car.width - 2, h: car.length - 2 };
+    const taper = car.model === 'bus' ? .93 : car.model === 'sport' ? .77 : .86;
+    return { x, y, angle, w: car.width - 2, h: car.length - 2, taper };
   }
 
   clearBox(box, ignored = null) {
@@ -321,8 +342,8 @@ class ValetScene extends Phaser.Scene {
     const ex = Math.abs(cos) * box.w / 2 + Math.abs(sin) * box.h / 2;
     const ey = Math.abs(sin) * box.w / 2 + Math.abs(cos) * box.h / 2;
     if (box.x - ex < 0 || box.x + ex > WIDTH || box.y - ey < 0 || box.y + ey > HEIGHT) return false;
-    if (WALLS.some((wall) => overlaps(box, wall))) return false;
-    return !this.cars.some((car) => car !== ignored && overlaps(box, this.carBox(car)));
+    if (WALLS.some((wall) => bodiesOverlap(box, wall))) return false;
+    return !this.cars.some((car) => car !== ignored && bodiesOverlap(box, this.carBox(car)));
   }
 
   clearFoot(x, y, ignored = null) {
@@ -368,10 +389,14 @@ class ValetScene extends Phaser.Scene {
   spawnCar() {
     if (this.arrivalDelay > 0) return;
     if (!this.slotQueue.length || this.cars.some((car) => ['waiting', 'arriving'].includes(car.state))) return;
-    if (!this.vehicleQueue.length) this.vehicleQueue = Phaser.Utils.Array.Shuffle([...fleet]);
+    if (!this.vehicleQueue.length) {
+      if (this.cars.length) return;
+      this.vehicleQueue = Phaser.Utils.Array.Shuffle([...fleet]);
+    }
     const busIndex = this.level % 3 === 2 && !this.cars.some(car => car.model === 'bus')
-      ? this.vehicleQueue.findIndex(entry => entry[0] === 'bus') : -1;
-    const modelIndex = busIndex < 0 ? this.vehicleQueue.length - 1 : busIndex;
+      ? this.vehicleQueue.findIndex(entry => (entry[5] || entry[0]) === 'bus' && entry[0] !== this.lastVehicleKey) : -1;
+    const differentIndex = this.vehicleQueue.findLastIndex(entry => entry[0] !== this.lastVehicleKey);
+    const modelIndex = busIndex >= 0 ? busIndex : differentIndex >= 0 ? differentIndex : 0;
     const model = this.vehicleQueue[modelIndex];
     const [, width, length] = model;
     const position = { x: WIDTH - length / 2 - 2, y: ARRIVAL_Y, angle: -Math.PI / 2 };
@@ -385,6 +410,7 @@ class ValetScene extends Phaser.Scene {
     if (!dropOff) return;
     this.lastDropOff = dropOff;
     this.vehicleQueue.splice(modelIndex, 1);
+    this.lastVehicleKey = model[0];
     this.arrivalDelay = this.level % 3 === 2 ? 1 : 5;
     const slot = this.slotQueue.pop();
     const art = vehicleArt(this, model, position.angle);
@@ -394,7 +420,7 @@ class ValetScene extends Phaser.Scene {
     const bubble = this.makeBubble(dropOff.x + 29, ARRIVAL_Y + 8, `${slot + 1}!`);
     bubble.setVisible(false);
     const car = {
-      ...position, model: model[0], width, length, dropOff, opening: 0, slot, art, door, customer, bubble,
+      ...position, model: model[5] || model[0], width, length, dropOff, opening: 0, slot, art, door, customer, bubble,
       health: 3, state: 'arriving', trip: 'parking', waitingFor: 0, happiness: 100,
     };
     updateWheels(car, 0);
@@ -404,7 +430,7 @@ class ValetScene extends Phaser.Scene {
   }
 
   playerBlocks(box) {
-    return !this.driving && overlaps(box, { ...this.player, angle: 0, w: 18, h: 18 });
+    return !this.driving && bodiesOverlap(box, { ...this.player, angle: 0, w: 18, h: 18 });
   }
 
   advanceArrival(car, dt) {
@@ -478,7 +504,10 @@ class ValetScene extends Phaser.Scene {
     for (const [side, end] of [[33, 0], [-33, 0], [0, car.length/2+12], [0, -car.length/2-12], [33, 25], [-33, 25]]) {
       const x = car.x + side * cos - end * sin;
       const y = car.y + side * sin + end * cos;
-      if (this.clearFoot(x, y)) return { x, y };
+      const steps = Math.ceil(Math.hypot(x - car.x, y - car.y) / 5);
+      const clearPath = Array.from({ length: steps }, (_, index) => (index + 1) / steps)
+        .every(t => this.clearFoot(car.x + (x - car.x) * t, car.y + (y - car.y) * t, car));
+      if (clearPath && this.clearFoot(x, y)) return { x, y };
     }
     return null;
   }
@@ -569,6 +598,11 @@ class ValetScene extends Phaser.Scene {
     guest.x += Math.cos(angle) * travel;
     guest.y += Math.sin(angle) * travel;
     guest.setRotation(angle - Math.PI / 2);
+    const previousFoot = Math.floor(car.step / 3);
+    const nextFoot = Math.floor((car.step + travel / 8) / 3);
+    if (nextFoot !== previousFoot) {
+      this.courtyard.footfall(guest.x, guest.y, angle + Math.PI / 2, nextFoot % 2 ? -1 : 1, false);
+    }
     stepGuest(car, travel);
     if (remaining > travel || ++car.waypoint < car.route.length) return;
     car.route = null;
@@ -609,13 +643,7 @@ class ValetScene extends Phaser.Scene {
     ui.happiness.textContent = this.cars.length ? Math.round(happiness / this.cars.length) : 100;
   }
 
-  syncHeadlightButton() {
-    ui.headlights.disabled = !this.driving;
-    ui.headlights.setAttribute('aria-pressed', String(this.driving?.headlights !== false));
-  }
-
   updatePlayerArt() {
-    this.syncHeadlightButton();
     this.playerArt.setVisible(!this.driving).setPosition(this.player.x, this.player.y)
       .setRotation(this.player.angle - Math.PI);
   }
@@ -685,7 +713,7 @@ class ValetScene extends Phaser.Scene {
   surfaceSound(x,y,driving,dt) {
     this.surfaceDelay = Math.max(0,(this.surfaceDelay || 0) - dt);
     if (this.surfaceDelay) return;
-    const tiled = x > 950 && y > 160 && y < 255;
+    const tiled = courtyardSurface(x,y) !== 'gravel';
     this.surfaceDelay = driving ? .14 : pressed('run') ? .16 : .24;
     this.effects.tone(tiled ? 205 : 126, tiled ? 119 : 65, .045, driving ? .012 : .024, 'triangle');
   }
@@ -701,7 +729,6 @@ class ValetScene extends Phaser.Scene {
     if (this.clearFoot(this.player.x + dx * step, this.player.y)) this.player.x += dx * step;
     if (this.clearFoot(this.player.x, this.player.y + dy * step)) this.player.y += dy * step;
     this.playerMoving = x !== this.player.x || y !== this.player.y;
-    if (this.playerMoving) this.surfaceSound(this.player.x,this.player.y,false,dt);
     this.player.angle = Math.atan2(dx, -dy);
     this.updatePlayerArt();
   }
@@ -713,7 +740,16 @@ class ValetScene extends Phaser.Scene {
       const cadence = running ? 2.65 : 1.6;
       this.gaitCadence ??= cadence;
       this.gaitCadence += (cadence - this.gaitCadence) * (1 - Math.exp(-dt * 12));
-      this.gaitPhase = ((this.gaitPhase ?? 0) + dt * this.gaitCadence) % 1;
+      const phase = this.gaitPhase ?? 0;
+      const nextPhase = phase + dt * this.gaitCadence;
+      if (Math.floor(phase * 2) !== Math.floor(nextPhase * 2)) {
+        const side = Math.floor(nextPhase * 2) % 2 ? -1 : 1;
+        const {x,y,angle} = this.player;
+        this.courtyard.footfall(x,y,angle,side,running);
+        this.surfaceDelay = 0;
+        this.surfaceSound(x,y,false,dt);
+      }
+      this.gaitPhase = nextPhase % 1;
       const frame = Math.floor(this.gaitPhase * GAIT_FRAMES);
       this.playerArt.setFrame((running ? 'run-' : 'walk-') + frame);
     } else if (this.playerArt.frame.name !== 'idle') {
