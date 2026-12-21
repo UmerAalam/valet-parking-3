@@ -20,7 +20,7 @@ export function loadValet(scene) {
 
 export function createValet(scene) {
   const sheet = scene.textures.get('valet-source').getSourceImage();
-  const texture = scene.textures.createCanvas('valet', 900, 436);
+  const texture = scene.textures.createCanvas('valet', 900, 1526);
   const ctx = texture.getContext();
   for (let i = 0; i < 8; i++) {
     const [cell, outline] = poses[i % 4];
@@ -42,17 +42,31 @@ export function createValet(scene) {
   ctx.drawImage(texture.canvas, 0, 125, 90, 93, 0, 125, 90, 93);
   ctx.restore();
   texture.add('idle', 0, 720, 0, 180, 218);
+  addGaitFrames(texture, ctx, 'walk', [1, 0, 2, 5, 4, 6], 0, 2);
+  addGaitFrames(texture, ctx, 'run', [1, 2, 3, 5, 6, 7], 12, 5);
   texture.refresh();
-  scene.anims.create({
-    key: 'valet-walk',
-    frames: scene.anims.generateFrameNumbers('valet', { frames: [1, 0, 2, 5, 4, 6] }),
-    frameRate: 8, repeat: -1,
-  });
-  scene.anims.create({
-    key: 'valet-run',
-    frames: scene.anims.generateFrameNumbers('valet', { frames: [1, 2, 3, 5, 6, 7] }),
-    frameRate: 14, repeat: -1,
-  });
   return scene.add.sprite(0, 0, 'valet', 'idle').setDisplaySize(34, 41).setDepth(5);
 }
 
+
+export const GAIT_FRAMES = 12;
+
+function addGaitFrames(texture, ctx, gait, sequence, offset, lift) {
+  for (let frame = 0; frame < GAIT_FRAMES; frame++) {
+    const index = offset + frame;
+    const x = index % 5 * 180;
+    const y = 436 + Math.floor(index / 5) * 218;
+    const pose = sequence[Math.floor(frame / 2)];
+    const passingPose = frame % 2 === 1 && frame % 6 === 3;
+    const sourceX = passingPose ? 720 : pose % 4 * 180;
+    const sourceY = passingPose ? 0 : Math.floor(pose / 4) * 218;
+    const rise = lift * Math.sin(Math.PI * (frame % 6) / 6);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, 180, 218);
+    ctx.clip();
+    ctx.drawImage(texture.canvas, sourceX, sourceY, 180, 218, x, y - rise, 180, 218);
+    ctx.restore();
+    texture.add(gait + '-' + frame, 0, x, y, 180, 218);
+  }
+}

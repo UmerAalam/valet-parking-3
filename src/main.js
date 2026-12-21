@@ -4,7 +4,7 @@ import { aligned, parkingMarker, TireTracks } from './parking';
 import { setupMenu, trackLoading } from './menu';
 import { fleet, prepareFleet, vehicleArt, updateLights, updateWheels } from './vehicles';
 import { buildGuests, createGuest, stepGuest } from './guests';
-import { loadValet, createValet } from './valet';
+import { loadValet, createValet, GAIT_FRAMES } from './valet';
 import Phaser from 'phaser';
 import './style.css';
 
@@ -19,7 +19,13 @@ const SLOTS = [
   { x: 1090, y: 445 }, { x: 1090, y: 548 }, { x: 1090, y: 656 },
 ];
 const START = { x: 952, y: 224 };
-const ENTRANCE = { x: 1030, y: 183 };
+const ARRIVAL_Y = 207;
+const DROP_OFFS = [
+  { x: 993, angle: -Math.PI / 2 },
+  { x: 1072, angle: -Math.PI / 2 },
+  { x: 1022, angle: Math.PI },
+  { x: 1100, angle: 0 },
+];
 const RETURN = { x: 383, y: 565 };
 const STARTING_BALANCE = 10;
 const OBSTACLES = [
@@ -350,21 +356,31 @@ class ValetScene extends Phaser.Scene {
 
   spawnCar() {
     if (!this.slotQueue.length || this.cars.some((car) => ['waiting', 'arriving'].includes(car.state))) return;
-    const position = { ...ENTRANCE, angle: -Math.PI / 2 };
-    const lane = { x: 1128, y: ENTRANCE.y, w: 300, h: 42 };
-    if (!this.clearBox(lane) || this.playerBlocks(lane)) return;
-    const slot = this.slotQueue.pop();
     if (!this.vehicleQueue.length) this.vehicleQueue = Phaser.Utils.Array.Shuffle([...fleet]);
-    const model = this.vehicleQueue.pop();
+    const model = this.vehicleQueue.at(-1);
     const [, width, length] = model;
+    const position = { x: WIDTH - length / 2 - 2, y: ARRIVAL_Y, angle: -Math.PI / 2 };
+    const dropOffs = Phaser.Utils.Array.Shuffle([...DROP_OFFS]).filter(dropOff => {
+      const vertical = Math.abs(Math.cos(dropOff.angle)) > .5;
+      if (vertical && length > 80) return false;
+      const lane = { x: (dropOff.x + WIDTH) / 2, y: ARRIVAL_Y, w: WIDTH - dropOff.x, h: width };
+      const turningRoom = { x: dropOff.x, y: ARRIVAL_Y, w: 92, h: vertical ? 90 : width };
+      return this.clearBox(lane) && !this.playerBlocks(lane) &&
+        this.clearBox(turningRoom) && !this.playerBlocks(turningRoom);
+    });
+    const dropOff = dropOffs.find(candidate => candidate !== this.lastDropOff) || dropOffs[0];
+    if (!dropOff) return;
+    this.lastDropOff = dropOff;
+    this.vehicleQueue.pop();
+    const slot = this.slotQueue.pop();
     const art = vehicleArt(this, model, position.angle);
     const door = this.add.graphics().setDepth(4.5);
     const customer = createGuest(this, this.guestIds[this.nextGuest]);
     this.nextGuest = (this.nextGuest + 1) % this.guestIds.length;
-    const bubble = this.makeBubble(position.x + 61, position.y + 6, `${slot + 1}!`);
+    const bubble = this.makeBubble(dropOff.x + 29, ARRIVAL_Y + 8, `${slot + 1}!`);
     bubble.setVisible(false);
     const car = {
-      ...position, model: model[0], width, length, x: WIDTH - length / 2 - 2, opening: 0, slot, art, door, customer, bubble,
+      ...position, model: model[0], width, length, dropOff, opening: 0, slot, art, door, customer, bubble,
       state: 'arriving', trip: 'parking', waitingFor: 0, happiness: 100,
     };
     updateWheels(car, 0);
@@ -378,17 +394,28 @@ class ValetScene extends Phaser.Scene {
   }
 
   advanceArrival(car, dt) {
-    if (car.x > ENTRANCE.x) {
-      const x = Math.max(ENTRANCE.x, car.x - 145 * dt);
+    if (car.x > car.dropOff.x) {
+      const x = Math.max(car.dropOff.x, car.x - 145 * dt);
       const next = this.carBox(car, x);
       if (!this.clearBox(next, car) || this.playerBlocks(next)) return;
       car.x = x;
       car.art.setPosition(x, car.y);
       return;
     }
+    const turn = Phaser.Math.Angle.Wrap(car.dropOff.angle - car.angle);
+    if (Math.abs(turn) > .001) {
+      const angle = car.angle + Math.sign(turn) * Math.min(Math.abs(turn), 2.5 * dt);
+      const next = this.carBox(car, car.x, car.y, angle);
+      if (!this.clearBox(next, car) || this.playerBlocks(next)) return;
+      car.angle = angle;
+      car.art.setRotation(angle);
+      updateWheels(car, 0);
+      return;
+    }
     car.opening = Math.min(1, car.opening + dt / .36);
     this.drawDoor(car, car.opening);
-    car.customer.setVisible(car.opening > .1).setPosition(car.x + 16 + car.opening * 45, car.y + 12 + car.opening * 19);
+    const guest = car.customer;
+    guest.setVisible(car.opening > .1).setPosition(car.x + 29, car.y + 22 + car.opening * 9);
     if (car.opening === 1) {
       car.state = 'waiting';
       car.bubble.setVisible(true);
@@ -652,8 +679,16 @@ class ValetScene extends Phaser.Scene {
   animateValet(dt) {
     idleMotion(this.playerArt, !this.playerMoving, dt);
     if (this.playerMoving) {
-      this.playerArt.play(pressed('run') ? 'valet-run' : 'valet-walk', true);
+      const running = pressed('run');
+      const cadence = running ? 2.65 : 1.6;
+      this.gaitCadence ??= cadence;
+      this.gaitCadence += (cadence - this.gaitCadence) * (1 - Math.exp(-dt * 12));
+      this.gaitPhase = ((this.gaitPhase ?? 0) + dt * this.gaitCadence) % 1;
+      const frame = Math.floor(this.gaitPhase * GAIT_FRAMES);
+      this.playerArt.setFrame((running ? 'run-' : 'walk-') + frame);
     } else if (this.playerArt.frame.name !== 'idle') {
+      this.gaitPhase = 0;
+      this.gaitCadence = undefined;
       this.playerArt.stop().setFrame('idle');
     }
   }
@@ -679,6 +714,15 @@ class ValetScene extends Phaser.Scene {
       if (this.clearBox(this.carBox(car, x, y, angle), car)) {
         Object.assign(car, { x, y, angle });
         continue;
+      }
+      if (steer && Math.abs(this.speed) < 55) {
+        const straightX = car.x + Math.sin(car.angle) * step;
+        const straightY = car.y - Math.cos(car.angle) * step;
+        if (this.clearBox(this.carBox(car, straightX, straightY), car)) {
+          car.x = straightX;
+          car.y = straightY;
+          continue;
+        }
       }
       if (Math.abs(this.speed) > 1 && !this.impactActive) {
         const cost = Math.min(15, 4 + this.level);
