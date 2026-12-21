@@ -280,7 +280,7 @@ class ValetScene extends Phaser.Scene {
   }
 
   updateDaylight(dt) {
-    this.dayTime = (this.dayTime + dt / 360) % 1;
+    this.dayTime = (this.dayTime + dt / 180) % 1;
     const { color, alpha } = daylight(this.dayTime);
     this.night.setFillStyle(color, alpha);
     this.ambientShade.setFillStyle(color, alpha * .34);
@@ -305,8 +305,9 @@ class ValetScene extends Phaser.Scene {
     this.driving = null;
     this.near = null;
     this.level = level;
-    // Vary the beginning of every shift and advance continuously during play.
-    this.dayTime = Math.random();
+    // Each level has a consistent starting time, beginning with daylight.
+    const startTimes = [.5, .72, .85, .26, .4];
+    this.dayTime = startTimes[(level - 1) % startTimes.length];
     this.updateDaylight(0);
     this.levelStartMoney = money;
     this.levelStartTotal = totalDelivered;

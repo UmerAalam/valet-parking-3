@@ -1,4 +1,4 @@
-// A full in-game day lasts six minutes. Times are fractions of a day.
+// A full in-game day lasts three minutes. Times are fractions of a day.
 const stops = [
   [0, 0x121b43, .48], [0.20, 0x172247, .42],
   [0.27, 0xc76d48, .23], [0.34, 0xf8c98c, .06],
