@@ -23,8 +23,8 @@ const ARRIVAL_Y = 207;
 const DROP_OFFS = [
   { x: 993, angle: -Math.PI / 2 },
   { x: 1072, angle: -Math.PI / 2 },
-  { x: 1022, angle: Math.PI },
-  { x: 1100, angle: 0 },
+  { x: 1022, angle: -Math.PI / 2 },
+  { x: 1100, angle: -Math.PI / 2 },
 ];
 const RETURN = { x: 383, y: 565 };
 const STARTING_BALANCE = 10;
@@ -361,10 +361,8 @@ class ValetScene extends Phaser.Scene {
     const [, width, length] = model;
     const position = { x: WIDTH - length / 2 - 2, y: ARRIVAL_Y, angle: -Math.PI / 2 };
     const dropOffs = Phaser.Utils.Array.Shuffle([...DROP_OFFS]).filter(dropOff => {
-      const vertical = Math.abs(Math.cos(dropOff.angle)) > .5;
-      if (vertical && length > 80) return false;
       const lane = { x: (dropOff.x + WIDTH) / 2, y: ARRIVAL_Y, w: WIDTH - dropOff.x, h: width };
-      const turningRoom = { x: dropOff.x, y: ARRIVAL_Y, w: 92, h: vertical ? 90 : width };
+      const turningRoom = { x: dropOff.x, y: ARRIVAL_Y, w: 92, h: width };
       return this.clearBox(lane) && !this.playerBlocks(lane) &&
         this.clearBox(turningRoom) && !this.playerBlocks(turningRoom);
     });
@@ -400,16 +398,6 @@ class ValetScene extends Phaser.Scene {
       if (!this.clearBox(next, car) || this.playerBlocks(next)) return;
       car.x = x;
       car.art.setPosition(x, car.y);
-      return;
-    }
-    const turn = Phaser.Math.Angle.Wrap(car.dropOff.angle - car.angle);
-    if (Math.abs(turn) > .001) {
-      const angle = car.angle + Math.sign(turn) * Math.min(Math.abs(turn), 2.5 * dt);
-      const next = this.carBox(car, car.x, car.y, angle);
-      if (!this.clearBox(next, car) || this.playerBlocks(next)) return;
-      car.angle = angle;
-      car.art.setRotation(angle);
-      updateWheels(car, 0);
       return;
     }
     car.opening = Math.min(1, car.opening + dt / .36);
