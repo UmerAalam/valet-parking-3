@@ -99,7 +99,7 @@ export function setupMenu(scene) {
   const descriptions = {
     career: ['Career', 'Complete shifts to advance through your valet career. Your level and completed returns are saved on this device.', 'career-icon'],
     practice: ['Practice', 'Learn the controls and try different vehicles at your own pace. There is no timer or collision penalty.', 'practice-icon'],
-    rush: ['Rush Hour', 'Return as many cars as you can in 60 seconds. Customers request their cars sooner, so keep moving.', 'rush-icon'],
+    rush: ['Rush Hour', 'Start with 60 seconds and earn 15 more for every car returned. Customers move faster and request their cars sooner.', 'rush-icon'],
     endless: ['Endless', 'Keep parking and returning cars for as long as you can. The shift ends if your balance falls below zero or a car is destroyed.', 'endless-icon'],
   };
   document.querySelectorAll('[data-info]').forEach(button => {

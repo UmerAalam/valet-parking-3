@@ -30,6 +30,7 @@ const DROP_OFFS = [
 ];
 const RETURN = { x: 383, y: 565, width: 112, length: 126 };
 const STARTING_BALANCE = 10;
+const RUSH_RETURN_BONUS = 15;
 const OBSTACLES = [
   { x: 0, y: 0, w: 1280, h: 78 },
   { x: 0, y: 78, w: 93, h: 642 },
@@ -489,10 +490,16 @@ class ValetScene extends Phaser.Scene {
 
   nearestCar() {
     let nearest = null;
-    let closest = 52;
+    let closest = 26;
     for (const car of this.cars) {
       if (!['waiting', 'abandoned', 'ready', 'parked'].includes(car.state)) continue;
-      const d = distance(this.player, car);
+      // Measure from the vehicle body so the front of a bus is as reachable as its side.
+      const dx = this.player.x - car.x, dy = this.player.y - car.y;
+      const cos = Math.cos(car.angle), sin = Math.sin(car.angle);
+      const localX = dx * cos + dy * sin;
+      const localY = -dx * sin + dy * cos;
+      const d = Math.hypot(Math.max(0, Math.abs(localX) - car.width / 2),
+        Math.max(0, Math.abs(localY) - car.length / 2));
       if (d < closest) { nearest = car; closest = d; }
     }
     return nearest;
@@ -575,7 +582,7 @@ class ValetScene extends Phaser.Scene {
     this.parkFlash = .85;
     this.parkedSlot = slot;
     car.state = 'parked';
-    car.returnIn ??= this.mode === 'rush' ? Phaser.Math.Between(2, 4) : Phaser.Math.Between(12, 22);
+    car.returnIn ??= this.mode === 'rush' ? Phaser.Math.Between(1, 2) : Phaser.Math.Between(12, 22);
     car.waitingFor = 0;
     car.art.setPosition(car.x, car.y).setRotation(car.angle);
     this.driving = null;
@@ -603,6 +610,10 @@ class ValetScene extends Phaser.Scene {
     this.money += reward;
     this.delivered++;
     this.totalDelivered++;
+    if (this.mode === 'rush') {
+      this.remaining += RUSH_RETURN_BONUS;
+      ui.time.textContent = String(Math.ceil(this.remaining));
+    }
     this.driving = null;
     this.speed = 0;
     this.player = { ...spot, angle: car.angle };
@@ -616,7 +627,8 @@ class ValetScene extends Phaser.Scene {
     ui.deliveries.textContent = this.mode === 'career' ? `${this.delivered}/${this.goal}` : String(this.delivered);
     this.updatePlayerArt();
     this.courtyard.payout(car.x, car.y, reward, true);
-    this.notify(bonus ? `Clean streak ${this.streak} · +${reward} (${bonus} tip)` : `Delivery complete · +${reward}`);
+    const timeBonus = this.mode === 'rush' ? ` · +${RUSH_RETURN_BONUS}s` : '';
+    this.notify((bonus ? `Clean streak ${this.streak} · +${reward} (${bonus} tip)` : `Delivery complete · +${reward}`) + timeBonus);
   }
 
   advanceDepartures(dt) {
@@ -672,7 +684,7 @@ class ValetScene extends Phaser.Scene {
     const target = car.route[car.waypoint];
     const angle = Math.atan2(target.y - guest.y, target.x - guest.x);
     const remaining = distance(guest, target);
-    const travel = Math.min(remaining, dt * 47);
+    const travel = Math.min(remaining, dt * (this.mode === 'rush' ? 110 : 47));
     guest.x += Math.cos(angle) * travel;
     guest.y += Math.sin(angle) * travel;
     car.facing = angle - Math.PI / 2;
