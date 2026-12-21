@@ -1,6 +1,9 @@
 export function aligned(car, slot) {
-  return Math.abs(car.x - slot.x) < 18 && Math.abs(car.y - slot.y) < 10 &&
-    Math.abs(Math.cos(car.angle)) < .24;
+  // Allow a small overhang on the painted marker before auto-centering.
+  const margin = 7;
+  return Math.abs(car.x - slot.x) + car.length / 2 <= 72 + margin &&
+    Math.abs(car.y - slot.y) + car.width / 2 <= 32 + margin &&
+    Math.abs(Math.cos(car.angle)) <= Math.sin(Math.PI / 9);
 }
 
 export function parkingMarker(scene) {
