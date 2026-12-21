@@ -103,16 +103,16 @@ export class GameAudio {
     const listener = scene.driving || scene.player;
     const t = this.ctx.currentTime;
     for (const car of this.voices.keys()) {
-      if (!scene.cars.includes(car) || !['arriving','waiting','driving'].includes(car.state)) this.stop(car);
+      if (!scene.cars.includes(car) || !['arriving','waiting','driving','departing'].includes(car.state)) this.stop(car);
     }
     for (const car of scene.cars) {
-      if (!['arriving','waiting','driving'].includes(car.state)) continue;
+      if (!['arriving','waiting','driving','departing'].includes(car.state)) continue;
       const v = this.engine(car);
       const dx = car.x-listener.x, dy = car.y-listener.y;
       const same = v.listener === listener;
       const space = spatial(dx,dy,same ? (dx-v.dx)/dt : 0,same ? (dy-v.dy)/dt : 0);
       const speed = scene.driving === car ? Math.abs(scene.speed) :
-        v.x === undefined ? 0 : Math.abs(car.x-v.x)/dt;
+        car.state === 'departing' ? car.exitSpeed : v.x === undefined ? 0 : Math.abs(car.x-v.x)/dt;
       Object.assign(v,{dx,dy,listener,x:car.x});
       const load = Math.min(1,speed/250);
       const base = car.model === 'bus' ? 36 : car.model === 'sport' ? 63 : 47;

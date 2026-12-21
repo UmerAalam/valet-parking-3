@@ -337,7 +337,8 @@ class ValetScene extends Phaser.Scene {
 
   carBox(car, x = car.x, y = car.y, angle = car.angle) {
     const taper = car.model === 'bus' ? .93 : car.model === 'sport' ? .77 : .86;
-    return { x, y, angle, w: car.width - 2, h: car.length - 2, taper };
+    // Allow a small visual overhang without passing through solid obstacles.
+    return { x, y, angle, w: car.width - 6, h: car.length - 8, taper };
   }
 
   clearBox(box, ignored = null) {
@@ -460,16 +461,32 @@ class ValetScene extends Phaser.Scene {
     let nearest = null;
     let closest = 52;
     for (const car of this.cars) {
-      if (!['waiting', 'abandoned', 'ready'].includes(car.state)) continue;
+      if (!['waiting', 'abandoned', 'ready', 'parked'].includes(car.state)) continue;
       const d = distance(this.player, car);
       if (d < closest) { nearest = car; closest = d; }
     }
     return nearest;
   }
 
+  handoffReady(car) {
+    if (car.trip === 'delivery') {
+      return Math.abs(car.x - RETURN.x) <= RETURN.width / 2 &&
+        Math.abs(car.y - RETURN.y) <= RETURN.length / 2 &&
+        Math.cos(car.angle) <= -Math.cos(Math.PI / 5);
+    }
+    const slot = SLOTS[car.slot];
+    return aligned(car, slot) && this.clearBox(this.carBox(car, slot.x, slot.y, Math.PI / 2), car);
+  }
+
   interact() {
     if (this.paused) return;
     if (this.driving) {
+      if (this.handoffReady(this.driving)) {
+        if (this.driving.trip === 'delivery') this.deliverCar();
+        else this.parkCar();
+        this.chime();
+        return;
+      }
       if (Math.abs(this.speed) > 15) return;
       const car = this.driving;
       const spot = this.exitSpot(car);
@@ -521,7 +538,6 @@ class ValetScene extends Phaser.Scene {
   parkCar() {
     const car = this.driving;
     const slot = SLOTS[car.slot];
-    if (!this.clearBox(this.carBox(car, slot.x, slot.y, Math.PI / 2), car)) return;
     car.x = slot.x;
     car.y = slot.y;
     car.angle = Math.sin(car.angle) < 0 ? -Math.PI / 2 : Math.PI / 2;
@@ -529,19 +545,21 @@ class ValetScene extends Phaser.Scene {
     this.parkFlash = .85;
     this.parkedSlot = slot;
     car.state = 'parked';
-    car.returnIn = Phaser.Math.Between(12, 22);
+    car.returnIn ??= Phaser.Math.Between(12, 22);
     car.waitingFor = 0;
     car.art.setPosition(car.x, car.y).setRotation(car.angle);
     this.driving = null;
     this.speed = 0;
     const spot = this.exitSpot(car);
     this.player = { ...(spot || START), angle: car.angle };
-    this.money += 5;
-    this.earnings += 5;
+    const reward = car.parkingPaid ? 0 : 5;
+    car.parkingPaid = true;
+    this.money += reward;
+    this.earnings += reward;
     ui.money.textContent = this.money;
     this.updatePlayerArt();
-    this.courtyard.payout(car.x, car.y, 5, false);
-    this.notify(`Slot ${car.slot + 1} parked · +$5`);
+    if (reward) this.courtyard.payout(car.x, car.y, reward, false);
+    this.notify(reward ? `Slot ${car.slot + 1} parked · +$5` : `Slot ${car.slot + 1} parked`);
   }
 
   deliverCar() {
@@ -558,14 +576,32 @@ class ValetScene extends Phaser.Scene {
     this.driving = null;
     this.speed = 0;
     this.player = { ...spot, angle: car.angle };
-    this.cars.splice(this.cars.indexOf(car), 1);
-    this.destroyCar(car);
+    car.state = 'departing';
+    car.exitSpeed = 0;
+    car.customer.setVisible(false);
+    car.claim?.destroy();
+    car.claim = null;
+    updateWheels(car, 0);
     ui.money.textContent = this.money;
     ui.deliveries.textContent = `${this.delivered}/${this.goal}`;
     this.updatePlayerArt();
     this.courtyard.payout(car.x, car.y, reward, true);
     this.notify(bonus ? `Clean streak ${this.streak} · +${reward} (${bonus} tip)` : `Delivery complete · +${reward}`);
-    if (this.delivered >= this.goal) {
+  }
+
+  advanceDepartures(dt) {
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const car = this.cars[i];
+      if (car.state !== 'departing') continue;
+      car.angle += Phaser.Math.Angle.Wrap(Math.PI - car.angle) * (1 - Math.exp(-dt * 9));
+      car.exitSpeed = Math.min(225, car.exitSpeed + 240 * dt);
+      car.y += car.exitSpeed * dt;
+      car.art.setPosition(car.x, car.y).setRotation(car.angle);
+      if (car.y < HEIGHT + car.length / 2 + 16) continue;
+      this.cars.splice(i, 1);
+      this.destroyCar(car);
+    }
+    if (this.delivered >= this.goal && !this.cars.length) {
       this.finished = true;
       this.levelComplete = true;
       this.saveCareer(this.level + 1, this.money, this.totalDelivered);
@@ -632,8 +668,10 @@ class ValetScene extends Phaser.Scene {
   }
 
   updateCustomers(dt) {
-    let happiness = 0;
+    let happiness = 0, count = 0;
     for (const car of this.cars) {
+      if (car.state === 'departing') continue;
+      count++;
       if (car.state === 'arriving') this.advanceArrival(car, dt);
       if (car.route) this.walkCustomer(car, dt);
       if (car.state === 'parked' && car.guestPhase === 'away') {
@@ -647,7 +685,7 @@ class ValetScene extends Phaser.Scene {
       }
       happiness += car.happiness;
     }
-    const percent = String(this.cars.length ? Math.round(happiness / this.cars.length) : 100);
+    const percent = String(count ? Math.round(happiness / count) : 100);
     if (ui.happiness.textContent !== percent) ui.happiness.textContent = percent;
   }
 
@@ -679,10 +717,10 @@ class ValetScene extends Phaser.Scene {
     if (this.driving) {
       if (this.driving.trip === 'delivery') {
         title = `Return slot ${this.driving.slot + 1}`;
-        message = 'Slow to a stop inside the RETURN bay, facing the exit.';
+        message = 'Face down in RETURN. Press Space when green to hand over the car.';
       } else {
         title = `Parking slot ${this.driving.slot + 1}`;
-        message = 'Drive to the numbered slot and stop. Space exits when stopped.';
+        message = 'Press Space when the bay turns green to park and step out.';
       }
     } else if (this.near) {
       title = this.near.trip === 'delivery' ? `Return · Slot ${this.near.slot + 1}` : `Customer · Slot ${this.near.slot + 1}`;
@@ -821,7 +859,7 @@ class ValetScene extends Phaser.Scene {
           continue;
         }
       }
-      if (Math.abs(this.speed) > 1 && !this.impactActive) {
+      if (Math.abs(this.speed) >= 18 && !this.impactActive) {
         const cost = Math.min(15, 4 + this.level);
         this.money -= cost;
         this.damageCosts += cost;
@@ -840,10 +878,9 @@ class ValetScene extends Phaser.Scene {
           this.speed = 0;
           this.cars.splice(this.cars.indexOf(car), 1);
           this.destroyCar(car);
-          this.slotQueue.unshift(car.slot);
           this.updatePlayerArt();
           this.notify('Vehicle destroyed', true);
-          if (this.money < 0) this.blastDelay = .85;
+          this.blastDelay = .85;
           return;
         }
         if (this.money < 0) {
@@ -880,14 +917,6 @@ class ValetScene extends Phaser.Scene {
       clearance.h += 6;
       if (this.clearBox(clearance, car)) this.impactActive = false;
     }
-    if (car.trip === 'delivery') {
-      if (Math.abs(car.x - RETURN.x) <= RETURN.width / 2 &&
-          Math.abs(car.y - RETURN.y) <= RETURN.length / 2 &&
-          Math.cos(car.angle) <= -Math.cos(Math.PI / 5) && Math.abs(this.speed) < 18) this.deliverCar();
-      return;
-    }
-    const slot = SLOTS[car.slot];
-    if (aligned(car, slot) && Math.abs(this.speed) < 12) this.parkCar();
   }
 
   update(_time, delta) {
@@ -902,12 +931,14 @@ class ValetScene extends Phaser.Scene {
       }
       return;
     }
+    this.advanceDepartures(dt);
+    if (this.finished) return;
     this.arrivalDelay = Math.max(0, this.arrivalDelay - dt);
     if (this.noticeTime > 0) {
       this.noticeTime -= dt;
       if (this.noticeTime <= 0) ui.notice.hidden = true;
     }
-    this.remaining = Math.max(0, this.remaining - dt);
+    if (this.delivered < this.goal) this.remaining = Math.max(0, this.remaining - dt);
     const seconds = String(Math.ceil(this.remaining));
     if (ui.time.textContent !== seconds) ui.time.textContent = seconds;
     if (!this.remaining) {
@@ -922,7 +953,11 @@ class ValetScene extends Phaser.Scene {
     this.updateCustomers(dt);
     this.spawnCar();
     if (this.driving) {
-      this.drive(dt);
+      // Honor the green marker the player saw before the next physics step.
+      if (useRequested && this.handoffReady(this.driving)) {
+        useRequested = false;
+        this.interact();
+      } else this.drive(dt);
       if (this.finished) return;
     }
     else {
@@ -961,12 +996,15 @@ class ValetScene extends Phaser.Scene {
         .setScale((1 + .12 * pulse) / 3).setAlpha(Math.min(1, this.parkFlash * 5));
     }
     const target = this.driving || this.near;
+    const ready = this.driving && this.handoffReady(this.driving);
+    const returning = ready && this.driving.trip === 'delivery';
+    this.returnMarker.setVisible(!returning);
+    this.returnLabel.setColor(returning ? '#4bea83' : '#fff0c5');
     if (target) {
       const slot = target.trip === 'delivery' && this.driving ? RETURN : SLOTS[target.slot];
       if (slot === RETURN) {
-        this.highlights.lineStyle(3, 0xffcc55).strokeRoundedRect(slot.x - slot.width / 2, slot.y - slot.length / 2, slot.width, slot.length,5);
+        this.highlights.lineStyle(3, returning ? 0x4bea83 : 0xffcc55).strokeRoundedRect(slot.x - slot.width / 2, slot.y - slot.length / 2, slot.width, slot.length,5);
       } else if (target.trip === 'parking') {
-        const ready = this.driving && aligned(target, slot);
         this.marker.setVisible(true).setScale(1 / 3).setAlpha(1).setPosition(slot.x,slot.y).setTexture(ready ? 'ready' : 'target');
       }
       if (this.near && !this.driving) {

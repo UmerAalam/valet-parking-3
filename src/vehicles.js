@@ -131,7 +131,7 @@ function addLights(scene, art, key, w, h) {
 export function updateLights(car, speed, brake) {
   const {beams,head,tail,reverse} = car.art.lamps;
   const driving = car.state === 'driving';
-  const active = driving || car.state === 'arriving' || car.state === 'waiting';
+  const active = driving || car.state === 'departing' || car.state === 'arriving' || car.state === 'waiting';
   const stopped = !driving || Math.abs(speed) < 1;
   const headlights = active && car.headlights !== false;
   beams.setVisible(headlights);
