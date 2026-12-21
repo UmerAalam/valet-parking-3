@@ -117,8 +117,9 @@ export function updateLights(car, speed, brake) {
   const driving = car.state === 'driving';
   const active = driving || car.state === 'arriving' || car.state === 'waiting';
   const stopped = !driving || Math.abs(speed) < 1;
-  beams.setVisible(active);
-  head.setVisible(active);
+  const headlights = active && car.headlights !== false;
+  beams.setVisible(headlights);
+  head.setVisible(headlights);
   tail.setVisible(active).setAlpha((driving && (brake || stopped)) ||
     car.state === 'waiting' || car.opening > 0 && !driving ? 1 : .48);
   reverse.setVisible(driving && speed < -1);

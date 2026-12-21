@@ -27,12 +27,13 @@
           <button id="pause" aria-label="Pause game"></button>
         </div>
         <div class="career-hud">
-          <div class="hud-pill balance"><span id="money">50</span><span class="currency"> dollars</span></div>
+          <div class="hud-pill balance"><span id="money">10</span><span class="currency"> dollars</span></div>
           <div class="career-pill">Level <span id="level">1</span> · <span id="deliveries">0/4</span></div>
           <div class="career-pill">Happiness <span id="happiness">100</span>%</div>
         </div>
         <div class="hud-actions right">
           <div class="hud-pill"><span id="time">300</span> ◷</div>
+          <button id="headlights" aria-keyshortcuts="H" aria-pressed="true" disabled>Lights</button>
         </div>
       </div>
       <div class="status-panel">
@@ -41,7 +42,7 @@
       </div>
       <div id="notice" role="status" hidden></div>
       <div class="key-hints" id="key-hints">
-        <span><b>WASD</b> Move / drive</span><span><b>Shift</b> Run</span><span><b>Space</b> Enter / exit</span><span><b>X</b> Brake</span>
+        <span><b>WASD</b> Move / drive</span><span><b>Shift</b> Run</span><span><b>Space</b> Enter / exit</span><span><b>X</b> Brake</span><span><b>H</b> Lights</span>
       </div>
       <div class="touch-controls">
         <div class="direction-pad">
@@ -86,8 +87,8 @@
               <h3>1. Take the keys</h3><p>Walk with <b>WASD</b>. Hold <b>Shift</b> to run. Check the customer's number and press <b>Space</b> beside the car.</p></article>
             <article><canvas width="480" height="260" aria-label="Car parked between barriers in slot 2"></canvas>
               <h3>2. Park the car</h3><p>Use <b>W/S</b> to drive or reverse and <b>A/D</b> to steer. Line up inside the matching bay and brake with <b>X</b>.</p></article>
-            <article><canvas width="480" height="260" aria-label="Car facing right in the lower return lane"></canvas>
-              <h3>3. Return it</h3><p>When <b>R</b> appears, press <b>Space</b> beside that car. Stop in the lower tiled lane facing <b>right</b> to get paid.</p></article>
+            <article><canvas width="480" height="260" aria-label="Car facing down by the exit building"></canvas>
+              <h3>3. Return it</h3><p>When <b>R</b> appears, press <b>Space</b> beside that car. Stop in the exit return bay facing <b>down</b> to get paid.</p></article>
           </div>
           <p>Beat the clock. Crashes cost money and long waits reduce tips.</p>
           <button id="back">Back to menu</button>

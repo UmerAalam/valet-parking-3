@@ -20,13 +20,18 @@ const SLOTS = [
 ];
 const START = { x: 952, y: 224 };
 const ENTRANCE = { x: 1030, y: 183 };
-const RETURN = { x: 1030, y: 231 };
+const RETURN = { x: 383, y: 565 };
+const STARTING_BALANCE = 10;
 const OBSTACLES = [
   { x: 0, y: 0, w: 1280, h: 78 },
   { x: 0, y: 78, w: 93, h: 642 },
   { x: 880, y: 0, w: 400, h: 160 },
   { x: 945, y: 255, w: 335, h: 150 },
-  { x: 0, y: 445, w: 305, h: 275 },
+  // The roof starts above the patio, which has a rounded upper-right corner.
+  { x: 0, y: 445, w: 140, h: 32 },
+  { x: 0, y: 477, w: 290, h: 4 },
+  { x: 0, y: 481, w: 300, h: 5 },
+  { x: 0, y: 486, w: 305, h: 234 },
   { x: 465, y: 480, w: 65, h: 240 },
   { x: 530, y: 610, w: 220, h: 110 },
   { x: 1188, y: 405, w: 92, h: 315 },
@@ -46,7 +51,7 @@ const touch = new Set();
 let useRequested = false;
 
 const ui = Object.fromEntries([
-  'menu', 'sound', 'pause', 'money', 'time',
+  'menu', 'sound', 'pause', 'headlights', 'money', 'time',
   'status-title', 'status', 'overlay', 'overlay-title', 'overlay-message',
   'resume', 'restart', 'touch-use', 'level', 'deliveries', 'happiness', 'notice',
 ].map((id) => [id, document.getElementById(id)]));
@@ -168,15 +173,14 @@ class ValetScene extends Phaser.Scene {
     this.playerArt = createValet(this);
     this.playerShadow = personShadow(this, this.playerArt);
     this.returnMarker = this.add.graphics().setDepth(1);
-    this.returnMarker.lineStyle(3, 0xffca65, .95).strokeRoundedRect(RETURN.x - 55, RETURN.y - 22, 110, 44, 6);
-    this.returnMarker.fillStyle(0xffca65).fillTriangle(1151,222,1164,231,1151,240);
-    this.returnLabel = this.add.text(RETURN.x + 91, RETURN.y, 'RETURN', {
+    this.returnMarker.lineStyle(3, 0xffca65, .95).strokeRoundedRect(RETURN.x - 25, RETURN.y - 55, 50, 110, 6);
+
+    this.returnLabel = this.add.text(RETURN.x, RETURN.y - 68, 'RETURN', {
       fontFamily: 'Luckiest Guy, Arial', fontSize: '13px', fontStyle: 'normal', color: '#fff0c5',
       backgroundColor: '#513018',
     }).setOrigin(.5).setDepth(3);
     this.guestIds = Phaser.Utils.Array.Shuffle(buildGuests(this));
     this.nextGuest = 0;
-    this.returnBubble = this.makeBubble(RETURN.x + 91, RETURN.y - 33, 'Return');
     const menu = setupMenu(this);
     ui.menu.onclick = menu.open;
     ui.pause.onclick = () => this.showOverlay('Paused');
@@ -188,6 +192,12 @@ class ValetScene extends Phaser.Scene {
       this.startLevel(this.level, this.levelStartMoney, this.levelStartTotal);
       this.resumeGame();
     };
+    ui.headlights.onclick = () => {
+      const car = this.driving;
+      if (!car || this.paused) return;
+      car.headlights = car.headlights === false;
+      this.syncHeadlightButton();
+    };
     ui.sound.onclick = () => {
       this.soundEnabled = !this.soundEnabled;
       this.effects.setEnabled(this.soundEnabled);
@@ -195,6 +205,10 @@ class ValetScene extends Phaser.Scene {
       if (this.soundEnabled) this.chime();
     };
     window.addEventListener('keydown', (event) => {
+      if (event.code === 'KeyH' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        ui.headlights.click();
+        return;
+      }
       if (event.code !== 'Escape' || event.repeat) return;
       if (menu.handleEscape()) return;
       if (this.paused && !this.finished) this.resumeGame();
@@ -219,9 +233,10 @@ class ValetScene extends Phaser.Scene {
     if (career && Number.isSafeInteger(career.level) && career.level > 0 &&
         Number.isSafeInteger(career.money) && Number.isSafeInteger(career.totalDelivered) &&
         career.totalDelivered >= 0) {
-      this.startLevel(career.level, career.money, career.totalDelivered);
+      const balance = career.level === 1 ? STARTING_BALANCE : career.money;
+      this.startLevel(career.level, balance, career.totalDelivered);
     } else {
-      this.startLevel(1, 50, 0);
+      this.startLevel(1, STARTING_BALANCE, 0);
     }
   }
 
@@ -274,6 +289,7 @@ class ValetScene extends Phaser.Scene {
     car.shadow.destroy();
     car.art.destroy();
     car.customer?.destroy();
+    car.claim?.destroy();
     car.bubble?.destroy();
     car.returnBubble?.destroy();
   }
@@ -409,7 +425,7 @@ class ValetScene extends Phaser.Scene {
       if (this.driving.state === 'ready') this.driving.trip = 'delivery';
       this.driving.state = 'driving';
       this.drawDoor(this.driving, 0);
-      if (!this.driving.route) this.startCustomerWalk(this.driving);
+      if (!this.driving.guestPhase) this.startCustomerWalk(this.driving);
       this.driving.bubble?.destroy();
       this.driving.returnBubble?.destroy();
 
@@ -494,12 +510,17 @@ class ValetScene extends Phaser.Scene {
   }
 
   startCustomerWalk(car) {
-    // Keep each guest on the tiled terrace until their vehicle is delivered.
-    const lane = car.slot % 5;
-    const y = 282 + lane * 23;
-    const x = car.slot < 5 ? 1015 : 1088;
-    car.route = [{ x: 1091, y: 249 }, { x: 1088, y: 271 }, { x, y }, { x: x + 58, y }];
+    car.guestPhase = 'leaving';
+    car.route = [{ x: 1100, y: 246 }, { x: WIDTH + 30, y: 246 }];
     car.step = 0;
+    car.waypoint = 0;
+  }
+
+  returnCustomer(car) {
+    const x = car.slot < 5 ? 272 : 214;
+    car.guestPhase = 'returning';
+    car.customer.setPosition(x, HEIGHT + 30).setVisible(true);
+    car.route = [{ x, y: 512 + (car.slot % 5) * 29 }];
     car.waypoint = 0;
   }
 
@@ -513,7 +534,24 @@ class ValetScene extends Phaser.Scene {
     guest.y += Math.sin(angle) * travel;
     guest.setRotation(angle - Math.PI / 2);
     stepGuest(car, travel);
-    if (remaining <= travel) car.waypoint = car.waypoint === 3 ? 2 : car.waypoint + 1;
+    if (remaining > travel || ++car.waypoint < car.route.length) return;
+    car.route = null;
+    guest.setFrame('idle');
+    if (car.guestPhase === 'leaving') {
+      car.guestPhase = 'away';
+      guest.setVisible(false);
+      return;
+    }
+    car.guestPhase = 'collecting';
+    guest.setRotation(-Math.PI / 2);
+    car.state = 'ready';
+    car.trip = 'delivery';
+    car.waitingFor = 0;
+    const label = 'R ' + (car.slot + 1);
+    car.claim = this.makeBubble(guest.x - 17, guest.y - 14, label);
+    car.returnBubble = this.makeBubble(car.x + 34, car.y - 20, label);
+    this.notify('Slot ' + (car.slot + 1) + ' requested at the exit');
+    this.chime();
   }
 
   updateCustomers(dt) {
@@ -521,16 +559,9 @@ class ValetScene extends Phaser.Scene {
     for (const car of this.cars) {
       if (car.state === 'arriving') this.advanceArrival(car, dt);
       if (car.route) this.walkCustomer(car, dt);
-      if (car.state === 'parked') {
+      if (car.state === 'parked' && car.guestPhase === 'away') {
         car.returnIn -= dt;
-        if (car.returnIn <= 0) {
-          car.state = 'ready';
-          car.trip = 'delivery';
-          car.waitingFor = 0;
-          car.returnBubble = this.makeBubble(car.x + 34, car.y - 20, `R ${car.slot + 1}`);
-          this.notify(`Customer requests slot ${car.slot + 1} for return`);
-          this.chime();
-        }
+        if (car.returnIn <= 0) this.returnCustomer(car);
       }
       if (car.state === 'waiting' || car.state === 'ready' ||
           car.state === 'abandoned' || car.state === 'driving') {
@@ -540,14 +571,15 @@ class ValetScene extends Phaser.Scene {
       happiness += car.happiness;
     }
     ui.happiness.textContent = this.cars.length ? Math.round(happiness / this.cars.length) : 100;
-    const returning = this.cars.find((car) => car.state === 'ready' ||
-      (car.state === 'driving' || car.state === 'abandoned') && car.trip === 'delivery');
+  }
 
-    this.returnBubble.setVisible(Boolean(returning));
-    if (returning) this.returnBubble.list[1].setText(`R ${returning.slot + 1}`);
+  syncHeadlightButton() {
+    ui.headlights.disabled = !this.driving;
+    ui.headlights.setAttribute('aria-pressed', String(this.driving?.headlights !== false));
   }
 
   updatePlayerArt() {
+    this.syncHeadlightButton();
     this.playerArt.setVisible(!this.driving).setPosition(this.player.x, this.player.y)
       .setRotation(this.player.angle - Math.PI);
   }
@@ -558,7 +590,7 @@ class ValetScene extends Phaser.Scene {
     if (this.driving) {
       if (this.driving.trip === 'delivery') {
         title = `Return slot ${this.driving.slot + 1}`;
-        message = 'Stop facing right in the lower tiled RETURN lane.';
+        message = 'Stop facing down in the RETURN bay by the exit.';
       } else {
         title = `Parking slot ${this.driving.slot + 1}`;
         message = 'Drive to the numbered slot and stop. Space exits when stopped.';
@@ -655,7 +687,13 @@ class ValetScene extends Phaser.Scene {
         ui.money.textContent = this.money;
         this.notify(`Collision · -$${cost}`, true);
         this.impactActive = true;
-
+        if (this.money < 0) {
+          this.speed = 0;
+          car.art.setPosition(car.x, car.y).setRotation(car.angle);
+          this.finished = true;
+          this.showOverlay('Game over');
+          return;
+        }
       }
       // Allow a shallow scrape along the wall, never a sideways push
       // through a head-on obstruction. Keep the last safe heading.
@@ -681,8 +719,8 @@ class ValetScene extends Phaser.Scene {
       if (this.clearBox(clearance, car)) this.impactActive = false;
     }
     if (car.trip === 'delivery') {
-      if (Math.abs(car.x - RETURN.x) < 16 && Math.abs(car.y - RETURN.y) < 10 &&
-          Math.sin(car.angle) > .97 && Math.abs(this.speed) < 12) this.deliverCar();
+      if (Math.abs(car.x - RETURN.x) < 10 && Math.abs(car.y - RETURN.y) < 16 &&
+          Math.cos(car.angle) < -.97 && Math.abs(this.speed) < 12) this.deliverCar();
       return;
     }
     const slot = SLOTS[car.slot];
@@ -709,7 +747,10 @@ class ValetScene extends Phaser.Scene {
     if (!this.driving) this.tracks.previous = null;
     this.updateCustomers(dt);
     this.spawnCar();
-    if (this.driving) this.drive(dt);
+    if (this.driving) {
+      this.drive(dt);
+      if (this.finished) return;
+    }
     else {
       this.walk(dt);
       this.animateValet(dt);
@@ -735,7 +776,7 @@ class ValetScene extends Phaser.Scene {
     if (target) {
       const slot = target.trip === 'delivery' && this.driving ? RETURN : SLOTS[target.slot];
       if (slot === RETURN) {
-        this.highlights.lineStyle(3, 0xffcc55).strokeRoundedRect(slot.x-55,slot.y-22,110,44,5);
+        this.highlights.lineStyle(3, 0xffcc55).strokeRoundedRect(slot.x-25,slot.y-55,50,110,5);
       } else if (target.trip === 'parking') {
         const ready = this.driving && aligned(target, slot);
         this.marker.setVisible(true).setPosition(slot.x,slot.y).setTexture(ready ? 'ready' : 'target');

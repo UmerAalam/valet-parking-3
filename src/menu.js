@@ -21,19 +21,20 @@ function illustrate(scene) {
   document.querySelectorAll('.lessons canvas').forEach((canvas,i) => {
     const c = canvas.getContext('2d');
     c.scale(2,2);
-    const x = i === 1 ? 63 : 937;
-    const y = i === 1 ? 149 : 143;
+    const x = i === 1 ? 63 : i === 2 ? 263 : 937;
+    const y = i === 1 ? 149 : i === 2 ? 500 : 143;
     c.drawImage(image('map'), -x, -y, 1280,720);
-    const cx = i === 1 ? 130 : 93;
-    const cy = [40,60,88][i];
+    const cx = i === 1 ? 130 : i === 2 ? 120 : 93;
+    const cy = [40,60,65][i];
     if (i) {
       c.strokeStyle = '#ffd052';
       c.lineWidth = 3;
-      c.strokeRect(cx-55,cy-22,110,44);
+      if (i === 2) c.strokeRect(cx-25,cy-55,50,110);
+      else c.strokeRect(cx-55,cy-22,110,44);
     }
     c.save();
     c.translate(cx,cy);
-    c.rotate(i === 2 ? Math.PI/2 : -Math.PI/2);
+    c.rotate(i === 2 ? Math.PI : -Math.PI/2);
     c.shadowBlur = 8;
     c.shadowOffsetY = 5;
     c.shadowColor = '#241306aa';
@@ -54,7 +55,7 @@ function illustrate(scene) {
       c.fillRect(155,74,82,29);
       c.fillStyle = '#ffdb83';
       c.fillText('RETURN',160,96);
-      c.fillText('→',218,95);
+      c.fillText('↓',218,95);
     }
   });
 }

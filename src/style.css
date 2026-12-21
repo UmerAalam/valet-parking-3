@@ -137,3 +137,6 @@ button:focus-visible { outline: 3px solid #fff1a9; outline-offset: 2px; }
   .key-hints { display: none; }
   .status-panel { bottom: auto; top: 12%; left: 1.4%; max-width: 42%; }
 }
+
+.game-hud #headlights { width: auto; padding: 0 .8cqw; border-radius: 8px; font-size: clamp(10px, 1.3cqw, 20px); }
+#headlights[aria-pressed="false"], #headlights:disabled { filter: saturate(.35); }
