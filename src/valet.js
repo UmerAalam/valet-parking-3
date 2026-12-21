@@ -51,19 +51,19 @@ export const GAIT_FRAMES = 48;
 export const STRIDE_LEVELS = 8;
 
 // Bake two steps per cycle. Keep the original guest poses on their own atlas.
-function buildStrideAtlas(scene, sheet) {
-  const width = 96, height = 116, columns = 20;
-  const count = STRIDE_LEVELS * GAIT_FRAMES;
-  const atlas = scene.textures.createCanvas('stride', columns * width, Math.ceil((count + 1) / columns) * height);
+export function buildStrideAtlas(scene, sheet, key = 'stride', frames = GAIT_FRAMES, levels = STRIDE_LEVELS, strength = 1) {
+  const width = 96, height = 116, columns = Math.ceil(Math.sqrt(frames * levels + 1));
+  const count = levels * frames;
+  const atlas = scene.textures.createCanvas(key, columns * width, Math.ceil((count + 1) / columns) * height);
   const ctx = atlas.getContext();
   ctx.imageSmoothingQuality = 'high';
   const torso = new Path2D('M-48 42 Q-54 68 -42 102 L-41 125 L41 125 L42 102 Q54 68 48 42 L28 28 L0 0 L-28 28 Z');
   const arm = new Path2D('M38 37 L85 37 L85 160 L49 160 L49 80 L38 55 Z');
   for (let i = 0; i <= count; i++) {
     const x = i % columns * width, y = Math.floor(i / columns) * height;
-    const phase = i % GAIT_FRAMES * Math.PI * 2 / GAIT_FRAMES;
-    const level = i === count ? 0 : 1 + Math.floor(i / GAIT_FRAMES);
-    const effort = level / STRIDE_LEVELS;
+    const phase = i % frames * Math.PI * 2 / frames;
+    const level = i === count ? 0 : 1 + Math.floor(i / frames);
+    const effort = strength * level / levels;
     const swing = Math.sin(phase) * effort;
     const lift = Math.cos(phase) ** 2 * effort;
     ctx.save();

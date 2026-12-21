@@ -1,3 +1,7 @@
+import { buildStrideAtlas } from './valet';
+
+const WALK_FRAMES = 64;
+
 // Shirt, hair, trousers and complexion. Retain the source sprite's lighting.
 const palettes = [
   [0x277d76, 0x302422, 0x42404a, .82],
@@ -16,18 +20,20 @@ const palettes = [
 
 export function buildGuests(scene) {
   const source = scene.textures.get('valet').canvas;
-  const original = source.getContext('2d').getImageData(0, 0, 900, 436).data;
+  const original = source.getContext('2d').getImageData(0, 0, 180, 218).data;
+  const sheet = document.createElement('canvas');
+  sheet.width = 180;
+  sheet.height = 218;
+  const ctx = sheet.getContext('2d');
+  const frame = ctx.createImageData(180, 218);
   return palettes.map(([shirt, hair, pants, skin], id) => {
     const key = 'customer-' + id;
-    const atlas = scene.textures.createCanvas(key, 900, 436);
-    const ctx = atlas.getContext();
-    const frame = ctx.createImageData(900, 436);
     const pixels = frame.data;
     pixels.set(original);
     for (let i = 0; i < pixels.length; i += 4) {
       if (!pixels[i + 3]) continue;
       const x = (i / 4) % 180 - 90;
-      const y = Math.floor(i / 3600) % 218;
+      const y = Math.floor(i / 720);
       const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
       if (r + g + b < 65) continue;
       let color, light;
@@ -51,9 +57,7 @@ export function buildGuests(scene) {
       pixels[i + 2] = (color & 255) * light;
     }
     ctx.putImageData(frame, 0, 0);
-    for (let n = 0; n < 8; n++) atlas.add(n, 0, n % 4 * 180, Math.floor(n / 4) * 218, 180, 218);
-    atlas.add('idle', 0, 720, 0, 180, 218);
-    atlas.refresh();
+    buildStrideAtlas(scene, sheet, key, WALK_FRAMES, 1, .55);
     return key;
   });
 }
@@ -62,8 +66,13 @@ export function createGuest(scene, key) {
   return scene.add.sprite(0, 0, key, 'idle').setDisplaySize(31, 38).setDepth(5).setVisible(false);
 }
 
-const steps = [1, 0, 2, 5, 4, 6];
+// Keep both feet in phase with distance travelled, including short final steps.
 export function stepGuest(car, travel) {
-  car.step = (car.step + travel / 8) % steps.length;
-  car.customer.setFrame(steps[Math.floor(car.step)]);
+  const phase = car.step + travel / car.strideLength;
+  const foot = Math.floor(phase * 2);
+  const contact = foot !== Math.floor(car.step * 2);
+  car.step = phase % 1;
+  const frame = String(Math.floor(car.step * WALK_FRAMES));
+  if (car.customer.frame.name !== frame) car.customer.setFrame(frame);
+  return contact ? (foot % 2 ? -1 : 1) : 0;
 }

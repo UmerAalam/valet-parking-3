@@ -584,6 +584,7 @@ class ValetScene extends Phaser.Scene {
     car.guestPhase = 'leaving';
     car.route = [{ x: 1100, y: 246 }, { x: WIDTH + 30, y: 246 }];
     car.step = 0;
+    car.strideLength = 48;
     car.waypoint = 0;
   }
 
@@ -592,6 +593,10 @@ class ValetScene extends Phaser.Scene {
     car.guestPhase = 'returning';
     car.customer.setPosition(x, HEIGHT + 30).setVisible(true);
     car.route = [{ x, y: 512 + (car.slot % 5) * 29 }];
+    const length = distance(car.customer, car.route[0]);
+    car.strideLength = length / Math.max(1, Math.round(length / 48));
+    car.step = 0;
+    car.customer.setRotation(-Math.PI);
     car.waypoint = 0;
   }
 
@@ -603,13 +608,9 @@ class ValetScene extends Phaser.Scene {
     const travel = Math.min(remaining, dt * 47);
     guest.x += Math.cos(angle) * travel;
     guest.y += Math.sin(angle) * travel;
-    guest.setRotation(angle - Math.PI / 2);
-    const previousFoot = Math.floor(car.step / 3);
-    const nextFoot = Math.floor((car.step + travel / 8) / 3);
-    if (nextFoot !== previousFoot) {
-      this.courtyard.footfall(guest.x, guest.y, angle + Math.PI / 2, nextFoot % 2 ? -1 : 1, false);
-    }
-    stepGuest(car, travel);
+    car.facing = angle - Math.PI / 2;
+    const side = stepGuest(car, travel);
+    if (side) this.courtyard.footfall(guest.x, guest.y, angle + Math.PI / 2, side, false);
     if (remaining > travel || ++car.waypoint < car.route.length) return;
     car.route = null;
     guest.setFrame('idle');
@@ -619,7 +620,7 @@ class ValetScene extends Phaser.Scene {
       return;
     }
     car.guestPhase = 'collecting';
-    guest.setRotation(-Math.PI / 2);
+    car.facing = -Math.PI / 2;
     car.state = 'ready';
     car.trip = 'delivery';
     car.waitingFor = 0;
@@ -646,7 +647,8 @@ class ValetScene extends Phaser.Scene {
       }
       happiness += car.happiness;
     }
-    ui.happiness.textContent = this.cars.length ? Math.round(happiness / this.cars.length) : 100;
+    const percent = String(this.cars.length ? Math.round(happiness / this.cars.length) : 100);
+    if (ui.happiness.textContent !== percent) ui.happiness.textContent = percent;
   }
 
   updatePlayerArt() {
@@ -938,7 +940,14 @@ class ValetScene extends Phaser.Scene {
     const braking = pressed('brake') || (this.speed > 0 && pressed('down')) ||
       (this.speed < 0 && pressed('up'));
     for (const car of this.cars) {
-      if (car.customer.visible) idleMotion(car.customer, !car.route, dt);
+      if (car.customer.visible) {
+        const guest = car.customer;
+        if (car.facing !== undefined) {
+          const turn = Phaser.Math.Angle.Wrap(car.facing - guest.rotation);
+          guest.setRotation(guest.rotation + turn * (1 - Math.exp(-dt * 18)));
+        }
+        idleMotion(guest, !car.route, dt);
+      }
       followPerson(car.shadow, car.customer);
       updateLights(car, this.speed, braking);
       if (car.health === 1) this.courtyard.smoke(car, dt);
@@ -971,6 +980,7 @@ class ValetScene extends Phaser.Scene {
 
 document.fonts.load('16px "Luckiest Guy"').catch(() => {}).then(() => new Phaser.Game({
   type: Phaser.AUTO,
+  fps: { target: 60, smoothStep: true },
   parent: 'game',
   width: WIDTH * RENDER_SCALE,
   height: HEIGHT * RENDER_SCALE,
