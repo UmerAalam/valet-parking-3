@@ -291,6 +291,8 @@ class ValetScene extends Phaser.Scene {
     for (const car of this.cars) this.destroyCar(car);
     this.cars = [];
     this.player = { ...START, angle: Math.PI };
+    this.facingTurn = null;
+    this.playerArt.setRotation(0);
     this.driving = null;
     this.near = null;
     this.level = level;
@@ -644,8 +646,25 @@ class ValetScene extends Phaser.Scene {
   }
 
   updatePlayerArt() {
-    this.playerArt.setVisible(!this.driving).setPosition(this.player.x, this.player.y)
-      .setRotation(this.player.angle - Math.PI);
+    this.playerArt.setVisible(!this.driving).setPosition(this.player.x, this.player.y);
+  }
+
+  updatePlayerFacing(dt) {
+    const target = this.player.angle - Math.PI;
+    if (!this.facingTurn || this.facingTurn.target !== target) {
+      const start = this.playerArt.rotation;
+      this.facingTurn = {
+        start, target, elapsed: 0,
+        delta: Phaser.Math.Angle.Wrap(target - start),
+      };
+    }
+    const turn = this.facingTurn;
+    turn.elapsed = Math.min(.2, turn.elapsed + dt);
+    const t = turn.elapsed / .2;
+    const eased = t * t * (3 - 2 * t);
+    // Rotate the unit facing vector along the shortest arc, including U-turns.
+    const angle = turn.start + turn.delta * eased;
+    this.playerArt.setRotation(Math.atan2(Math.sin(angle), Math.cos(angle)));
   }
 
   updateStatus() {
@@ -900,6 +919,7 @@ class ValetScene extends Phaser.Scene {
     else {
       this.walk(dt);
       this.animateValet(dt);
+      this.updatePlayerFacing(dt);
       this.near = this.nearestCar();
     }
     if (useRequested) {
