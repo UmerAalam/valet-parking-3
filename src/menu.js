@@ -43,7 +43,7 @@ function illustrate(scene) {
     c.font = '18px "Luckiest Guy"';
     if (!i) {
       c.drawImage(image('valet'),720,0,180,218,62,67,34,41);
-      c.drawImage(image('customer-1'),720,0,180,218,143,51,31,38);
+      c.drawImage(image('valet'),720,0,180,218,143,51,31,38);
       c.fillStyle = '#fff4d5';
       c.beginPath();
       c.roundRect(138,21,42,26,8);
@@ -64,7 +64,7 @@ export function setupMenu(scene) {
   const front = el('front');
   let started = false;
   function show(page) {
-    for (const id of ['loading','home','manual','controls']) el(id).hidden = id !== page;
+    for (const id of ['loading','home','manual','controls','modes','mode-details']) el(id).hidden = id !== page;
   }
   function open() {
     if (!el('retry').hidden) return;
@@ -73,6 +73,7 @@ export function setupMenu(scene) {
     front.hidden = false;
     el('play').textContent = scene.finished ? (scene.levelComplete ? 'Next level' : 'Retry') : started ? 'Resume' : 'Play';
     el('play').dataset.action = scene.finished ? (scene.levelComplete ? 'next' : 'retry') : 'play';
+    el('change-mode').hidden = !started;
     show('home');
   }
   function beginShift() {
@@ -83,12 +84,37 @@ export function setupMenu(scene) {
   };
   el('begin-shift').onclick = beginShift;
   el('play').onclick = () => {
-    if (started) beginShift();
-    else {
+    if (started && !scene.finished) { beginShift(); return; }
+    scene.updateCareerProgress();
+    show('modes');
+  };
+  document.querySelectorAll('[data-mode]').forEach(button => {
+    button.onclick = () => {
+      scene.selectMode(button.dataset.mode);
+      started = true;
       show('controls');
       el('begin-shift').focus();
-    }
+    };
+  });
+  const descriptions = {
+    career: ['Career', 'Complete shifts to advance through your valet career. Your level and completed returns are saved on this device.', 'career-icon'],
+    practice: ['Practice', 'Learn the controls and try different vehicles at your own pace. There is no timer or collision penalty.', 'practice-icon'],
+    rush: ['Rush Hour', 'Return as many cars as you can in 60 seconds. Customers request their cars sooner, so keep moving.', 'rush-icon'],
+    endless: ['Endless', 'Keep parking and returning cars for as long as you can. The shift ends if your balance falls below zero or a car is destroyed.', 'endless-icon'],
   };
+  document.querySelectorAll('[data-info]').forEach(button => {
+    button.onclick = () => {
+      const [title, description, icon] = descriptions[button.dataset.info];
+      el('mode-details-title').textContent = title;
+      el('mode-details-text').textContent = description;
+      el('details-icon').className = 'mode-icon ' + icon;
+      show('mode-details');
+      el('details-back').focus();
+    };
+  });
+  el('details-back').onclick = () => show('modes');
+  el('modes-back').onclick = () => show('home');
+  el('change-mode').onclick = () => { scene.updateCareerProgress(); show('modes'); };
   window.addEventListener('keydown', event => {
     if (event.code !== 'Space' || event.ctrlKey || event.altKey || event.metaKey) return;
     let action;
@@ -108,7 +134,8 @@ export function setupMenu(scene) {
   illustrate(scene);
   return { open, handleEscape() {
     if (front.hidden) return false;
-    if (!el('manual').hidden || !el('controls').hidden) show('home');
+    if (!el('mode-details').hidden) show('modes');
+    else if (!el('manual').hidden || !el('controls').hidden || !el('modes').hidden) show('home');
     else if (started && !scene.finished) el('play').click();
     return true;
   }};

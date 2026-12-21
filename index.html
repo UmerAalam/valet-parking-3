@@ -28,7 +28,7 @@
         </div>
         <div class="career-hud">
           <div class="hud-pill balance"><span id="money">10</span><span class="currency"> dollars</span></div>
-          <div class="career-pill">Level <span id="level">1</span> · <span id="deliveries">0/4</span></div>
+          <div class="career-pill"><span id="level-label">Level </span><span id="level">1</span> · <span id="deliveries">0/4</span></div>
           <div class="career-pill">Happiness <span id="happiness">100</span>%</div>
         </div>
         <div class="hud-actions right">
@@ -75,6 +75,20 @@
           <h1 class="brand">Valet<span>Parking <b>3</b></span></h1>
           <button id="play">Play</button>
           <button id="guide">How to play</button>
+          <button id="change-mode" hidden>Change mode</button>
+        </section>
+        <section id="modes" hidden aria-labelledby="modes-title">
+          <div class="modes-card"><h2 id="modes-title">Choose your shift</h2>
+            <div class="mode-grid">
+              <div class="mode-tile"><button class="mode-choice" data-mode="career"><span class="mode-icon career-icon" aria-hidden="true"></span><strong>Career</strong><small id="career-progress">Level 1 · 0 cars returned</small></button><button class="mode-info" data-info="career" aria-label="About Career">i</button></div>
+              <div class="mode-tile"><button class="mode-choice" data-mode="practice"><span class="mode-icon practice-icon" aria-hidden="true"></span><strong>Practice</strong><small>Take your time</small></button><button class="mode-info" data-info="practice" aria-label="About Practice">i</button></div>
+              <div class="mode-tile"><button class="mode-choice" data-mode="rush"><span class="mode-icon rush-icon" aria-hidden="true"></span><strong>Rush Hour</strong><small>60-second shift</small></button><button class="mode-info" data-info="rush" aria-label="About Rush Hour">i</button></div>
+              <div class="mode-tile"><button class="mode-choice" data-mode="endless"><span class="mode-icon endless-icon" aria-hidden="true"></span><strong>Endless</strong><small>Play for a high score</small></button><button class="mode-info" data-info="endless" aria-label="About Endless">i</button></div>
+            </div><button id="modes-back">Back</button>
+          </div>
+        </section>
+        <section id="mode-details" hidden aria-labelledby="mode-details-title">
+          <div class="mode-details-card"><span id="details-icon" class="mode-icon" aria-hidden="true"></span><h2 id="mode-details-title"></h2><p id="mode-details-text"></p><button id="details-back">Back</button></div>
         </section>
         <section id="controls" aria-labelledby="controls-title" hidden>
           <div class="controls-card">
