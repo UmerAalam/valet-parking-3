@@ -20,7 +20,7 @@ export function loadValet(scene) {
 
 export function createValet(scene) {
   const sheet = scene.textures.get('valet-source').getSourceImage();
-  const texture = scene.textures.createCanvas('valet', 900, 1526);
+  const texture = scene.textures.createCanvas('valet', 900, 436);
   const ctx = texture.getContext();
   for (let i = 0; i < 8; i++) {
     const [cell, outline] = poses[i % 4];
@@ -42,31 +42,63 @@ export function createValet(scene) {
   ctx.drawImage(texture.canvas, 0, 125, 90, 93, 0, 125, 90, 93);
   ctx.restore();
   texture.add('idle', 0, 720, 0, 180, 218);
-  addGaitFrames(texture, ctx, 'walk', [1, 0, 2, 5, 4, 6], 0, 2);
-  addGaitFrames(texture, ctx, 'run', [1, 2, 3, 5, 6, 7], 12, 5);
   texture.refresh();
-  return scene.add.sprite(0, 0, 'valet', 'idle').setDisplaySize(34, 41).setDepth(5);
+  buildStrideAtlas(scene, texture.canvas);
+  return scene.add.sprite(0, 0, 'stride', 'idle').setDisplaySize(34, 41).setDepth(5);
 }
 
+export const GAIT_FRAMES = 48;
+export const STRIDE_LEVELS = 8;
 
-export const GAIT_FRAMES = 12;
-
-function addGaitFrames(texture, ctx, gait, sequence, offset, lift) {
-  for (let frame = 0; frame < GAIT_FRAMES; frame++) {
-    const index = offset + frame;
-    const x = index % 5 * 180;
-    const y = 436 + Math.floor(index / 5) * 218;
-    const pose = sequence[Math.floor(frame / 2)];
-    const passingPose = frame % 2 === 1 && frame % 6 === 3;
-    const sourceX = passingPose ? 720 : pose % 4 * 180;
-    const sourceY = passingPose ? 0 : Math.floor(pose / 4) * 218;
-    const rise = lift * Math.sin(Math.PI * (frame % 6) / 6);
+// Bake two steps per cycle. Keep the original guest poses on their own atlas.
+function buildStrideAtlas(scene, sheet) {
+  const width = 96, height = 116, columns = 20;
+  const count = STRIDE_LEVELS * GAIT_FRAMES;
+  const atlas = scene.textures.createCanvas('stride', columns * width, Math.ceil((count + 1) / columns) * height);
+  const ctx = atlas.getContext();
+  ctx.imageSmoothingQuality = 'high';
+  const torso = new Path2D('M-48 42 Q-54 68 -42 102 L-41 125 L41 125 L42 102 Q54 68 48 42 L28 28 L0 0 L-28 28 Z');
+  const arm = new Path2D('M38 37 L85 37 L85 160 L49 160 L49 80 L38 55 Z');
+  for (let i = 0; i <= count; i++) {
+    const x = i % columns * width, y = Math.floor(i / columns) * height;
+    const phase = i % GAIT_FRAMES * Math.PI * 2 / GAIT_FRAMES;
+    const level = i === count ? 0 : 1 + Math.floor(i / GAIT_FRAMES);
+    const effort = level / STRIDE_LEVELS;
+    const swing = Math.sin(phase) * effort;
+    const lift = Math.cos(phase) ** 2 * effort;
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y, 180, 218);
-    ctx.clip();
-    ctx.drawImage(texture.canvas, sourceX, sourceY, 180, 218, x, y - rise, 180, 218);
+    ctx.translate(x + width / 2, y);
+    ctx.scale(.5, .5);
+    ctx.translate(3 * swing, 5 - lift * 5);
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      // Foreshorten the thigh as the foot passes underneath the body.
+      // Keep the shoe at its natural length throughout the stride.
+      const reach = 39 * Math.max(0, side * swing) + 9 * lift;
+      ctx.drawImage(sheet, 90, 119, 43, 62, 0, 119, 43, 35 + reach);
+      ctx.drawImage(sheet, 90, 181, 43, 37, 0, 153 + reach, 43, 37);
+      ctx.restore();
+    }
+    ctx.translate(0, 70);
+    ctx.rotate(.065 * swing);
+    ctx.translate(0, -70);
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      const extension = -side * swing * 26 + effort * 9;
+      ctx.translate(48, 46);
+      ctx.rotate(.11 * side * swing);
+      ctx.translate(-48, -46);
+      ctx.clip(arm);
+      ctx.drawImage(sheet, 90, 35, 90, 62, 0, 35, 90, 62 + extension);
+      ctx.drawImage(sheet, 142, 97, 38, 26, 52, 96 + extension, 38, 26);
+      ctx.restore();
+    }
+    ctx.clip(torso);
+    ctx.drawImage(sheet, 0, 0, 180, 125, -90, 0, 180, 125);
     ctx.restore();
-    texture.add(gait + '-' + frame, 0, x, y, 180, 218);
+    atlas.add(i === count ? 'idle' : String(i), 0, x, y, width, height);
   }
+  atlas.refresh();
 }

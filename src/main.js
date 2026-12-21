@@ -5,7 +5,7 @@ import { aligned, parkingMarker, TireTracks } from './parking';
 import { setupMenu, trackLoading } from './menu';
 import { fleet, prepareFleet, vehicleArt, updateLights, updateWheels } from './vehicles';
 import { buildGuests, createGuest, stepGuest } from './guests';
-import { loadValet, createValet, GAIT_FRAMES } from './valet';
+import { loadValet, createValet, GAIT_FRAMES, STRIDE_LEVELS } from './valet';
 import Phaser from 'phaser';
 import './style.css';
 
@@ -151,7 +151,7 @@ const WALLS = OBSTACLES.map(obstacleBox);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 function personShadow(scene, person) {
-  return scene.add.image(0, 0, 'valet', 'idle').setTint(0x23180e).setTintMode(Phaser.TintModes.FILL)
+  return scene.add.image(0, 0, person.texture.key, 'idle').setTint(0x23180e).setTintMode(Phaser.TintModes.FILL)
     .setDisplaySize(person.displayWidth, person.displayHeight).setAlpha(.33)
     .setDepth(3.9).setVisible(false);
 }
@@ -310,6 +310,8 @@ class ValetScene extends Phaser.Scene {
     this.finished = false;
     this.levelComplete = false;
     this.speed = 0;
+    this.gaitPhase = this.gaitEffort = 0;
+    this.gaitCadence = undefined;
     this.playerArt.stop().setFrame('idle');
     this.slotQueue = Phaser.Utils.Array.Shuffle(SLOTS.map((_, i) => i)).slice(0, this.goal);
     this.saveCareer(level, money, totalDelivered);
@@ -479,6 +481,8 @@ class ValetScene extends Phaser.Scene {
       this.updatePlayerArt();
       this.chime();
     } else if (this.near) {
+      this.gaitPhase = this.gaitEffort = 0;
+      this.gaitCadence = undefined;
       this.playerArt.stop().setFrame('idle');
       this.driving = this.near;
       if (this.driving.state === 'ready') this.driving.trip = 'delivery';
@@ -754,14 +758,17 @@ class ValetScene extends Phaser.Scene {
 
   animateValet(dt) {
     idleMotion(this.playerArt, !this.playerMoving, dt);
-    if (this.playerMoving) {
-      const running = pressed('run');
+    const running = pressed('run');
+    const target = this.playerMoving ? (running ? 1 : .625) : 0;
+    this.gaitEffort += (target - this.gaitEffort) * (1 - Math.exp(-dt * 18));
+    const level = Math.round(this.gaitEffort * STRIDE_LEVELS);
+    if (level) {
       const cadence = running ? 2.65 : 1.6;
       this.gaitCadence ??= cadence;
       this.gaitCadence += (cadence - this.gaitCadence) * (1 - Math.exp(-dt * 12));
       const phase = this.gaitPhase ?? 0;
       const nextPhase = phase + dt * this.gaitCadence;
-      if (Math.floor(phase * 2) !== Math.floor(nextPhase * 2)) {
+      if (this.playerMoving && Math.floor(phase * 2) !== Math.floor(nextPhase * 2)) {
         const side = Math.floor(nextPhase * 2) % 2 ? -1 : 1;
         const {x,y,angle} = this.player;
         this.courtyard.footfall(x,y,angle,side,running);
@@ -770,9 +777,9 @@ class ValetScene extends Phaser.Scene {
       }
       this.gaitPhase = nextPhase % 1;
       const frame = Math.floor(this.gaitPhase * GAIT_FRAMES);
-      this.playerArt.setFrame((running ? 'run-' : 'walk-') + frame);
+      this.playerArt.setFrame(String((level - 1) * GAIT_FRAMES + frame));
     } else if (this.playerArt.frame.name !== 'idle') {
-      this.gaitPhase = 0;
+      this.gaitPhase = this.gaitEffort = 0;
       this.gaitCadence = undefined;
       this.playerArt.stop().setFrame('idle');
     }
