@@ -1,3 +1,4 @@
+import { daylight } from './daylight';
 import { CourtyardEffects, courtyardSurface } from './courtyard-effects';
 import { idleMotion } from './idle';
 import { GameAudio } from './audio';
@@ -201,7 +202,8 @@ class ValetScene extends Phaser.Scene {
     this.marker = parkingMarker(this);
     this.tracks = new TireTracks(this);
     this.courtyard = new CourtyardEffects(this);
-    this.night = this.add.rectangle(WIDTH/2, HEIGHT/2, WIDTH, HEIGHT, 0x101c48, .42).setDepth(.7);
+    this.night = this.add.rectangle(WIDTH/2, HEIGHT/2, WIDTH, HEIGHT, 0x101c48, 0).setDepth(.7);
+    this.ambientShade = this.add.rectangle(WIDTH/2, HEIGHT/2, WIDTH, HEIGHT, 0x101c48, 0).setDepth(5.5);
     this.highlights = this.add.graphics().setDepth(1);
     prepareFleet(this);
     this.vehicleQueue = [];
@@ -277,6 +279,13 @@ class ValetScene extends Phaser.Scene {
     }
   }
 
+  updateDaylight(dt) {
+    this.dayTime = (this.dayTime + dt / 360) % 1;
+    const { color, alpha } = daylight(this.dayTime);
+    this.night.setFillStyle(color, alpha);
+    this.ambientShade.setFillStyle(color, alpha * .34);
+  }
+
   startLevel(level, money, totalDelivered) {
     this.effects.stopAll();
     this.tracks.clear();
@@ -296,7 +305,9 @@ class ValetScene extends Phaser.Scene {
     this.driving = null;
     this.near = null;
     this.level = level;
-    this.night.setVisible(level % 3 === 0);
+    // Vary the beginning of every shift and advance continuously during play.
+    this.dayTime = Math.random();
+    this.updateDaylight(0);
     this.levelStartMoney = money;
     this.levelStartTotal = totalDelivered;
     this.money = money;
@@ -931,6 +942,7 @@ class ValetScene extends Phaser.Scene {
       }
       return;
     }
+    this.updateDaylight(dt);
     this.advanceDepartures(dt);
     if (this.finished) return;
     this.arrivalDelay = Math.max(0, this.arrivalDelay - dt);

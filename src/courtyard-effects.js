@@ -24,6 +24,7 @@ export class CourtyardEffects {
     this.footprints = [];
     this.dustDelay = 0;
     this.leafDelay = .6;
+    this.moteDelay = .3;
     this.ground.clear();
     this.air.clear();
   }
@@ -131,6 +132,14 @@ export class CourtyardEffects {
   }
 
   update(dt) {
+    // A sparse layer of drifting dust adds depth without obscuring the cars.
+    this.moteDelay -= dt;
+    if (this.moteDelay <= 0) {
+      this.moteDelay = random(.28, .6);
+      const x = random(110, 1180), y = random(90, 690);
+      if (courtyardSurface(x, y) === 'gravel')
+        this.particle('mote', x, y, random(2, 8), random(-3, 2), random(2.5, 4.5), random(.7, 1.5), 0xf6dba9);
+    }
     this.leafDelay -= dt;
     if (this.leafDelay <= 0) {
       this.leafDelay = random(.8,2.3);
@@ -160,6 +169,9 @@ export class CourtyardEffects {
         const radius = p.size * (1.7 - fade);
         this.ground.fillStyle(p.color, fade * .17).fillCircle(p.x,p.y,radius);
         this.ground.fillStyle(p.color, fade * .12).fillCircle(p.x,p.y,radius*.65);
+      } else if (p.kind === 'mote') {
+        const opacity = Math.min(1, p.age * 2) * fade * .25;
+        this.air.fillStyle(p.color, opacity).fillCircle(p.x, p.y, p.size);
       } else if (p.kind === 'grit') {
         const lift = Math.sin(fade * Math.PI) * 4;
         this.ground.fillStyle(0x31281d,fade*.18).fillCircle(p.x,p.y,p.size);
