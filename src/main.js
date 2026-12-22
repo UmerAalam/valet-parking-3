@@ -69,7 +69,7 @@ let useRequested = false;
 
 const ui = Object.fromEntries([
   'menu', 'sound', 'pause', 'money', 'time',
-  'status-title', 'status', 'overlay', 'overlay-title', 'overlay-message',
+  'overlay', 'overlay-title', 'overlay-message',
   'resume', 'restart', 'touch-use', 'level', 'deliveries', 'happiness', 'notice',
 ].map((id) => [id, document.getElementById(id)]));
 
@@ -374,7 +374,6 @@ class ValetScene extends Phaser.Scene {
     ui.notice.hidden = true;
     this.spawnCar();
     this.updatePlayerArt();
-    this.updateStatus();
   }
 
   destroyCar(car) {
@@ -577,7 +576,6 @@ class ValetScene extends Phaser.Scene {
       this.near = null;
       this.effects.start(this.driving);
     }
-    this.updateStatus();
   }
 
   exitSpot(car) {
@@ -783,39 +781,6 @@ class ValetScene extends Phaser.Scene {
     // Rotate the unit facing vector along the shortest arc, including U-turns.
     const angle = turn.start + turn.delta * eased;
     this.playerArt.setRotation(Math.atan2(Math.sin(angle), Math.cos(angle)));
-  }
-
-  updateStatus() {
-    let title = 'Valet Parking 3';
-    let message = 'Walk to a customer and press Space to take their car.';
-    if (this.driving) {
-      if (this.driving.trip === 'delivery') {
-        title = `Return slot ${this.driving.slot + 1}`;
-        message = 'Face down in RETURN. Press Space when green to hand over the car.';
-      } else {
-        title = `Parking slot ${this.driving.slot + 1}`;
-        message = 'Press Space when the bay turns green to park and step out.';
-      }
-    } else if (this.near) {
-      title = this.near.trip === 'delivery' ? `Return · Slot ${this.near.slot + 1}` : `Customer · Slot ${this.near.slot + 1}`;
-      message = this.near.trip === 'delivery' ? 'Press Space to retrieve this car.' : 'Press Space to take this car.';
-    } else {
-      const ready = this.cars.find((car) => car.state === 'ready');
-      if (ready) message = `Customer requests slot ${ready.slot + 1}. Retrieve it for return.`;
-    }
-    if (this.mode === 'tutorial') {
-      const lesson = {
-        take: ['1 / 4 · Take the car', 'Walk to the customer using WASD. Hold Shift to run. Press Space near the car.'],
-        park: ['2 / 4 · Park the car', 'Drive with W/S and steer with A/D. Brake with X. Press Space in the green slot.'],
-        wait: ['3 / 4 · Wait for the call', 'The customer will request their car shortly. Walk back to the parked car.'],
-        retrieve: ['3 / 4 · Retrieve the car', 'The customer wants their car back. Walk to the marked car and press Space.'],
-        return: ['4 / 4 · Return the car', 'Drive to RETURN, face the exit, and press Space when the bay turns green.'],
-        done: ['Tutorial complete', 'The customer is driving away. Great work!'],
-      }[this.tutorialStage];
-      if (lesson) [title, message] = lesson;
-    }
-    if (ui['status-title'].textContent !== title) ui['status-title'].textContent = title;
-    if (ui.status.textContent !== message) ui.status.textContent = message;
   }
 
   shiftScore() {
@@ -1161,7 +1126,6 @@ class ValetScene extends Phaser.Scene {
           .strokeCircle(this.near.x, this.near.y, this.near.length / 2 + 4);
       }
     }
-    this.updateStatus();
     this.updateTutorialGuide();
   }
 }
