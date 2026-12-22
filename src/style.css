@@ -146,3 +146,13 @@ button:focus-visible { outline: 3px solid #fff1a9; outline-offset: 2px; }
 }
 .game-hud .hud-pill { width: 11cqw; }
 .career-hud .career-pill { width: 10.2cqw; }
+
+#tutorial-guide { position:absolute; inset:0; z-index:8; overflow:hidden; pointer-events:auto; }
+#tutorial-guide[hidden] { display:none; }
+.tutorial-spotlight { position:absolute; width:8cqw; height:8cqw; left:var(--target-x); top:var(--target-y); transform:translate(-50%,-50%); border:.24cqw solid #ffcf6b; border-radius:50%; box-shadow:0 0 0 150vmax #160e0bd1, 0 0 1.5cqw #ffcc63; pointer-events:none; }
+.tutorial-bubble { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); box-sizing:border-box; width:min(36cqw, 520px); padding:1.7cqw 2cqw; text-align:center; border:.2cqw solid #ffcc80; border-radius:1.1cqw; color:#fff1d5; background:#412410; box-shadow:0 .5cqw #271408,0 1cqw 3cqw #0008; }
+.tutorial-step { color:#ffcf75; font:700 1cqw/1.1 system-ui; text-transform:uppercase; letter-spacing:.08em; }
+.tutorial-bubble h2 { margin:.4cqw 0 .7cqw; color:#ffc570; font:3cqw/1 'Luckiest Guy',sans-serif; }
+.tutorial-bubble p { margin:0 0 1.1cqw; font:600 1.25cqw/1.4 system-ui; }
+#tutorial-continue { display:flex; justify-content:center; align-items:center; width:100%; min-height:4cqw; padding:.3cqw; border:.2cqw solid #fff0c2; border-radius:.8cqw; color:#fff7df; background:linear-gradient(#ffb931,#f1660b); box-shadow:0 .35cqw #9c3709; font:2.1cqw/1 'Luckiest Guy',sans-serif; text-shadow:0 .1em #60230f; cursor:pointer; }
+#tutorial-continue:focus-visible { outline:.25cqw solid white; outline-offset:.2cqw; }

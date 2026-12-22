@@ -1,4 +1,4 @@
-import source from '../scripts/valet-source.png';
+import source from '../scripts/valet-source.webp';
 
 // Trace complete poses in the original sheet. A shared shoulder pivot keeps
 // the torso steady while the leading foot changes.

@@ -73,7 +73,6 @@ export function setupMenu(scene) {
     front.hidden = false;
     el('play').textContent = scene.finished ? (scene.levelComplete ? 'Next level' : 'Retry') : started ? 'Resume' : 'Play';
     el('play').dataset.action = scene.finished ? (scene.levelComplete ? 'next' : 'retry') : 'play';
-    el('change-mode').hidden = !started;
     show('home');
   }
   function beginShift() {
@@ -83,8 +82,19 @@ export function setupMenu(scene) {
     else el('resume').click();
   };
   el('begin-shift').onclick = beginShift;
+  function startTutorial() {
+    scene.selectMode('tutorial');
+    started = true;
+    front.hidden = false;
+    show('controls');
+    el('begin-shift').focus();
+  }
   el('play').onclick = () => {
     if (started && !scene.finished) { beginShift(); return; }
+    if (!scene.hasCompletedTutorial()) {
+      startTutorial();
+      return;
+    }
     scene.updateCareerProgress();
     show('modes');
   };
@@ -114,7 +124,14 @@ export function setupMenu(scene) {
   });
   el('details-back').onclick = () => show('modes');
   el('modes-back').onclick = () => show('home');
-  el('change-mode').onclick = () => { scene.updateCareerProgress(); show('modes'); };
+  function chooseMode() {
+    scene.updateCareerProgress();
+    el('overlay').hidden = true;
+    front.hidden = false;
+    show('modes');
+  }
+  el('change-mode').onclick = chooseMode;
+  el('pause-change-mode').onclick = chooseMode;
   window.addEventListener('keydown', event => {
     if (event.code !== 'Space' || event.ctrlKey || event.altKey || event.metaKey) return;
     let action;
@@ -132,7 +149,7 @@ export function setupMenu(scene) {
   el('back').onclick = () => show('home');
   el('home-button').onclick = open;
   illustrate(scene);
-  return { open, handleEscape() {
+  return { open, startTutorial, handleEscape() {
     if (front.hidden) return false;
     if (!el('mode-details').hidden) show('modes');
     else if (!el('manual').hidden || !el('controls').hidden || !el('modes').hidden) show('home');

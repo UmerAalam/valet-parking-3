@@ -4,8 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Valet Parking 3</title>
+    <style>
+      html,body{margin:0;min-height:100%;background:#17100b}
+      .game-window{visibility:hidden}
+      #startup-screen{position:fixed;inset:0;display:grid;place-items:center;background:#17100b;color:#ffcb78;font:bold 20px system-ui,sans-serif;letter-spacing:.04em}
+      .styles-ready .game-window{visibility:visible}
+      .styles-ready #startup-screen{display:none}
+    </style>
   </head>
   <body>
+    <div id="startup-screen" role="status">Loading Valet Parking 3…</div>
     <main class="game-window" aria-label="Valet Parking 3">
       <div id="game" aria-label="Valet parking map"></div>
       <div class="game-hud">
@@ -53,6 +61,15 @@
           <button id="touch-use">Enter / exit</button>
         </div>
       </div>
+      <div id="tutorial-guide" hidden>
+        <div class="tutorial-spotlight" aria-hidden="true"></div>
+        <section class="tutorial-bubble" role="dialog" aria-modal="true" aria-labelledby="tutorial-heading" aria-describedby="tutorial-description">
+          <span class="tutorial-step" id="tutorial-step"></span>
+          <h2 id="tutorial-heading"></h2>
+          <p id="tutorial-description"></p>
+          <button id="tutorial-continue" aria-keyshortcuts="Space">Continue</button>
+        </section>
+      </div>
       <div id="overlay" class="overlay" hidden>
         <section class="overlay-card" aria-label="Game menu">
           <h1 id="overlay-title">Paused</h1>
@@ -61,6 +78,7 @@
           <p>Space enters or exits cars. Shift runs on foot. X brakes.</p>
           <button id="resume">Resume</button>
           <button id="home-button">Main menu</button>
+          <button id="pause-change-mode">Change mode</button>
           <button id="restart">Restart shift</button>
         </section>
       </div>
@@ -74,8 +92,8 @@
         <section id="home" hidden>
           <h1 class="brand">Valet<span>Parking <b>3</b></span></h1>
           <button id="play">Play</button>
+          <button id="change-mode">Change mode</button>
           <button id="guide">How to play</button>
-          <button id="change-mode" hidden>Change mode</button>
         </section>
         <section id="modes" hidden aria-labelledby="modes-title">
           <div class="modes-card"><h2 id="modes-title">Choose your shift</h2>

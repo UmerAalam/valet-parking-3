@@ -28,14 +28,14 @@
 #manual b {color:#ffcf7d}
 
 /* Local Game icon Pack1. Tint the blue controls to match the orange HUD. */
-#menu, #home-button { --icon: url('./Icons/Game icon Pack1/200px/menue.png'); }
-#pause { --icon: url('./Icons/Game icon Pack1/200px/pause.png'); }
-#play, #resume { --icon: url('./Icons/Game icon Pack1/200px/play.png'); }
-#guide { --icon: url('./Icons/Game icon Pack1/200px/info.png'); }
-#restart, #retry, #play[data-action="retry"] { --icon: url('./Icons/Game icon Pack1/200px/replay.png'); }
-#back, [data-key="left"] { --icon: url('./Icons/Game icon Pack1/200px/prev.png'); }
+#menu, #home-button { --icon: url('./Icons/Game icon Pack1/200px/menue.webp'); }
+#pause { --icon: url('./Icons/Game icon Pack1/200px/pause.webp'); }
+#play, #resume { --icon: url('./Icons/Game icon Pack1/200px/play.webp'); }
+#guide { --icon: url('./Icons/Game icon Pack1/200px/info.webp'); }
+#restart, #retry, #play[data-action="retry"] { --icon: url('./Icons/Game icon Pack1/200px/replay.webp'); }
+#back, [data-key="left"] { --icon: url('./Icons/Game icon Pack1/200px/prev.webp'); }
 [data-action="next"]:is(#play,#resume), [data-key="up"], [data-key="down"], [data-key="right"] {
-  --icon: url('./Icons/Game icon Pack1/200px/next.png');
+  --icon: url('./Icons/Game icon Pack1/200px/next.webp');
 }
 #front button::before, .overlay-card button::before, #menu::before, #pause::before, .direction-pad button::before, .balance::before {
   content: '';
@@ -55,7 +55,7 @@
 .direction-pad [data-key="up"]::before { transform: rotate(-90deg); }
 .direction-pad [data-key="down"]::before { transform: rotate(90deg); }
 .balance::before {
-  --icon: url('./Icons/Game icon Pack1/200px/coin.png');
+  --icon: url('./Icons/Game icon Pack1/200px/coin.webp');
   filter: none;
   margin-right: .2em;
 }
@@ -91,7 +91,7 @@
 .mode-grid small { font:600 1.05cqw/1.25 system-ui; color:#ffdda9; text-shadow:none; }
 #front #modes-back { margin-top:1cqw; width:13cqw; font-size:1.5cqw; }
 
-#front #change-mode { width:18cqw; font-size:1.6cqw; padding:.65cqw; }
+#front #change-mode { width:22cqw; font-size:1.8cqw; padding:.8cqw; }
 #front #change-mode::before { content:none; }
 /* Shift selection shares the game's warm panel and button styling. */
 #modes, #mode-details { position:absolute; inset:0; display:grid; place-items:center; background:#1b1008cf; }
@@ -102,10 +102,10 @@
 #front .mode-grid .mode-choice { width:100%; height:12cqw; min-height:0; padding:1cqw 2.4cqw .8cqw; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.35cqw; line-height:1; }
 #front .mode-grid .mode-choice::before, #front .mode-info::before, #front #details-back::before { content:none; }
 .mode-icon { display:block; flex:none; width:3.2cqw; height:3.2cqw; background:center / contain no-repeat; filter:hue-rotate(-176deg); }
-.career-icon { background-image:url('./Icons/Game icon Pack1/200px/star.png'); }
-.practice-icon { background-image:url('./Icons/Game icon Pack1/200px/ok.png'); }
-.rush-icon { background-image:url('./Icons/Game icon Pack1/200px/next.png'); }
-.endless-icon { background-image:url('./Icons/Game icon Pack1/200px/scores.png'); }
+.career-icon { background-image:url('./Icons/Game icon Pack1/200px/star.webp'); }
+.practice-icon { background-image:url('./Icons/Game icon Pack1/200px/ok.webp'); }
+.rush-icon { background-image:url('./Icons/Game icon Pack1/200px/next.webp'); }
+.endless-icon { background-image:url('./Icons/Game icon Pack1/200px/scores.webp'); }
 .mode-grid strong { font-size:1.7cqw; }
 .mode-grid small { font:600 1.05cqw/1.25 system-ui; color:#ffdda9; text-shadow:none; }
 #front .mode-grid .mode-info { position:absolute; top:.7cqw; right:.7cqw; width:2.2cqw; height:2.2cqw; padding:0; border:.12cqw solid #ffdc99; border-radius:50%; font:bold 1.15cqw/1 system-ui; color:#fff0cf; background:#a45417; box-shadow:none; text-shadow:none; }
@@ -114,4 +114,14 @@
 .mode-details-card .mode-icon { width:5cqw; height:5cqw; margin-bottom:1.5cqw; }
 .mode-details-card p { font:600 1.55cqw/1.5 system-ui; color:#fff0d5; max-width:36cqw; margin:0 0 1cqw; }
 #front .mode-grid .mode-info { min-height:0; max-height:2.2cqw; aspect-ratio:1; }
-.practice-icon { background-image:url('./Icons/Game icon Pack1/200px/replay.png'); }
+.practice-icon { background-image:url('./Icons/Game icon Pack1/200px/replay.webp'); }
+
+#pause-change-mode { --icon:url('./Icons/Game icon Pack1/200px/menue.webp'); }
+
+.overlay-card { gap:.65cqw; padding:1.6cqw 2.5cqw 1.9cqw; }
+.overlay-card button { padding:.7cqw 0 .45cqw; font-size:1.8cqw; }
+#pause-change-mode { --icon:url('./Icons/change-mode.svg'); }
+#pause-change-mode::before { filter:none; }
+.practice-icon { background-image:url('./Icons/practice.svg'); filter:none; }
+.rush-icon { background-image:url('./Icons/rush.svg'); filter:none; }
+.endless-icon { background-image:url('./Icons/endless.svg'); filter:none; }

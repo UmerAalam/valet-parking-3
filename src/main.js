@@ -10,6 +10,9 @@ import { loadValet, createValet, GAIT_FRAMES, STRIDE_LEVELS } from './valet';
 import Phaser from 'phaser';
 import './style.css';
 
+// Reveal the game only after its styles have been loaded.
+document.documentElement.classList.add('styles-ready');
+
 const RENDER_SCALE = 2.1;
 const WIDTH = 1280;
 const HEIGHT = 720;
@@ -59,6 +62,7 @@ const OBSTACLES = [
   ...[484, 586].map(y => ({ x: 978, y, w: 230, h: 26 })),
 ];
 const CAREER_KEY = 'valet-parking-3-career';
+const TUTORIAL_KEY = 'valet-parking-3-tutorial-complete';
 const keys = new Set();
 const touch = new Set();
 let useRequested = false;
@@ -177,11 +181,11 @@ class ValetScene extends Phaser.Scene {
 
   preload() {
     trackLoading(this);
-    this.load.image('map', '/assets/courtyard-remastered.png');
-    this.load.image('navy-car', '/assets/navy-car-hd.png');
-    this.load.image('red-car', '/assets/red-car-hd.png');
-    this.load.image('teal-car', '/assets/teal-car-sprite.png');
-    for (const key of ['wagon','sport','bus']) this.load.image(key, '/assets/'+key+'.png');
+    this.load.image('map', '/assets/courtyard-remastered.webp');
+    this.load.image('navy-car', '/assets/navy-car-hd.webp');
+    this.load.image('red-car', '/assets/red-car-hd.webp');
+    this.load.image('teal-car', '/assets/teal-car-sprite.webp');
+    for (const key of ['wagon','sport','bus']) this.load.image(key, '/assets/'+key+'.webp');
     loadValet(this);
   }
 
@@ -207,6 +211,7 @@ class ValetScene extends Phaser.Scene {
     this.night = this.add.rectangle(WIDTH/2, HEIGHT/2, WIDTH, HEIGHT, 0x101c48, 0).setDepth(.7);
     this.ambientShade = this.add.rectangle(WIDTH/2, HEIGHT/2, WIDTH, HEIGHT, 0x101c48, 0).setDepth(5.5);
     this.highlights = this.add.graphics().setDepth(1);
+    this.tutorialArrow = this.add.graphics().setDepth(7);
     prepareFleet(this);
     this.vehicleQueue = [];
     this.playerArt = createValet(this);
@@ -223,6 +228,13 @@ class ValetScene extends Phaser.Scene {
     const menu = setupMenu(this);
     ui.menu.onclick = menu.open;
     ui.pause.onclick = () => this.showOverlay('Paused');
+    document.getElementById('tutorial-continue').onclick = () => this.closeTutorialGuide();
+    window.addEventListener('keydown', event => {
+      if (event.code !== 'Space' || event.repeat || document.getElementById('tutorial-guide').hidden) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.closeTutorialGuide();
+    }, true);
     ui.resume.onclick = () => {
       if (this.finished) this.startLevel(this.level + 1, this.money, this.totalDelivered);
       this.resumeGame();
@@ -242,7 +254,7 @@ class ValetScene extends Phaser.Scene {
         if (this.driving && !this.paused) this.driving.headlights = this.driving.headlights === false;
         return;
       }
-      if (event.code !== 'Escape' || event.repeat) return;
+      if (event.code !== 'Escape' || event.repeat || this.tutorialGuideOpen) return;
       if (menu.handleEscape()) return;
       if (this.paused && !this.finished) this.resumeGame();
       else if (!this.paused) this.showOverlay('Paused');
@@ -254,6 +266,10 @@ class ValetScene extends Phaser.Scene {
 
   chime() {
     this.effects.tone(620,880,.2,.04);
+  }
+
+  hasCompletedTutorial() {
+    try { return localStorage.getItem(TUTORIAL_KEY) === '1'; } catch { return this.tutorialCompleted === true; }
   }
 
   updateCareerProgress() {
@@ -280,7 +296,7 @@ class ValetScene extends Phaser.Scene {
     if (career && Number.isSafeInteger(career.level) && career.level > 0 &&
         Number.isSafeInteger(career.money) && Number.isSafeInteger(career.totalDelivered) &&
         career.totalDelivered >= 0) {
-      const balance = career.level === 1 ? STARTING_BALANCE : career.money;
+      const balance = career.money;
       this.startLevel(career.level, balance, career.totalDelivered);
     } else {
       this.startLevel(1, STARTING_BALANCE, 0);
@@ -330,6 +346,11 @@ class ValetScene extends Phaser.Scene {
     this.money = money;
     this.totalDelivered = totalDelivered;
     this.delivered = 0;
+    this.tutorialStage = this.mode === 'tutorial' ? 'take' : null;
+    this.tutorialSeen = new Set();
+    this.tutorialGuideOpen = false;
+    document.getElementById('tutorial-guide').hidden = true;
+    this.tutorialArrow.clear();
     this.goal = this.mode === 'career' ? Math.min(10, 2 + level * 2) : Infinity;
     this.remaining = this.mode === 'rush' ? 60 : this.mode === 'career' ? Math.max(180, 315 - level * 15) : Infinity;
     this.noticeTime = 0;
@@ -341,14 +362,14 @@ class ValetScene extends Phaser.Scene {
     this.gaitPhase = this.gaitEffort = 0;
     this.gaitCadence = undefined;
     this.playerArt.stop().setFrame('idle');
-    this.slotQueue = Phaser.Utils.Array.Shuffle(SLOTS.map((_, i) => i)).slice(0, this.goal);
+    this.slotQueue = this.mode === 'tutorial' ? [1] : Phaser.Utils.Array.Shuffle(SLOTS.map((_, i) => i)).slice(0, this.goal);
     if (this.mode === 'career') this.saveCareer(level, money, totalDelivered);
     ui.money.textContent = this.money;
     ui.level.textContent = this.level;
     ui.deliveries.textContent = this.mode === 'career' ? `0/${this.goal}` : '0';
     ui.time.textContent = Number.isFinite(this.remaining) ? String(this.remaining) : '∞';
     document.getElementById('level-label').textContent = this.mode === 'career' ? 'Level ' : '';
-    ui.level.textContent = this.mode === 'career' ? this.level : ({ practice: 'Practice', rush: 'Rush Hour', endless: 'Endless' })[this.mode];
+    ui.level.textContent = this.mode === 'career' ? this.level : ({ practice: 'Practice', rush: 'Rush Hour', endless: 'Endless', tutorial: 'Tutorial' })[this.mode];
     ui.happiness.textContent = '100';
     ui.notice.hidden = true;
     this.spawnCar();
@@ -539,6 +560,7 @@ class ValetScene extends Phaser.Scene {
       this.gaitCadence = undefined;
       this.playerArt.stop().setFrame('idle');
       this.driving = this.near;
+      if (this.mode === 'tutorial') this.tutorialStage = this.driving.trip === 'delivery' ? 'return' : 'park';
       if (this.driving.state === 'ready') this.driving.trip = 'delivery';
       this.driving.state = 'driving';
       this.drawDoor(this.driving, 0);
@@ -582,7 +604,8 @@ class ValetScene extends Phaser.Scene {
     this.parkFlash = .85;
     this.parkedSlot = slot;
     car.state = 'parked';
-    car.returnIn ??= this.mode === 'rush' ? Phaser.Math.Between(1, 2) : Phaser.Math.Between(12, 22);
+    car.returnIn ??= this.mode === 'tutorial' ? 1 : this.mode === 'rush' ? Phaser.Math.Between(1, 2) : Phaser.Math.Between(12, 22);
+    if (this.mode === 'tutorial') this.tutorialStage = 'wait';
     car.waitingFor = 0;
     car.art.setPosition(car.x, car.y).setRotation(car.angle);
     this.driving = null;
@@ -610,6 +633,7 @@ class ValetScene extends Phaser.Scene {
     this.money += reward;
     this.delivered++;
     this.totalDelivered++;
+    if (this.mode === 'tutorial') this.tutorialStage = 'done';
     if (this.mode === 'rush') {
       this.remaining += RUSH_RETURN_BONUS;
       ui.time.textContent = String(Math.ceil(this.remaining));
@@ -641,10 +665,16 @@ class ValetScene extends Phaser.Scene {
       car.art.setPosition(car.x, car.y).setRotation(car.angle);
       if (car.y < HEIGHT + car.length / 2 + 16) continue;
       this.cars.splice(i, 1);
-      if (this.mode !== 'career') this.slotQueue.push(car.slot);
+      if (this.mode !== 'career' && this.mode !== 'tutorial') this.slotQueue.push(car.slot);
       this.destroyCar(car);
     }
-    if (this.delivered >= this.goal && !this.cars.length) {
+    if (this.mode === 'tutorial' && this.tutorialStage === 'done' && !this.cars.length) {
+      this.tutorialCompleted = true;
+      try { localStorage.setItem(TUTORIAL_KEY, '1'); } catch {}
+      this.finished = true;
+      this.showOverlay('Tutorial complete');
+    }
+    if (this.mode === 'career' && this.delivered >= this.goal && !this.cars.length) {
       this.finished = true;
       this.levelComplete = true;
       this.saveCareer(this.level + 1, this.money, this.totalDelivered);
@@ -684,7 +714,7 @@ class ValetScene extends Phaser.Scene {
     const target = car.route[car.waypoint];
     const angle = Math.atan2(target.y - guest.y, target.x - guest.x);
     const remaining = distance(guest, target);
-    const travel = Math.min(remaining, dt * (this.mode === 'rush' ? 110 : 47));
+    const travel = Math.min(remaining, dt * (this.mode === 'rush' || this.mode === 'tutorial' ? 110 : 47));
     guest.x += Math.cos(angle) * travel;
     guest.y += Math.sin(angle) * travel;
     car.facing = angle - Math.PI / 2;
@@ -702,6 +732,7 @@ class ValetScene extends Phaser.Scene {
     car.facing = -Math.PI / 2;
     car.state = 'ready';
     car.trip = 'delivery';
+    if (this.mode === 'tutorial') this.tutorialStage = 'retrieve';
     car.waitingFor = 0;
     const label = 'R ' + (car.slot + 1);
     car.claim = this.makeBubble(guest.x - 17, guest.y - 14, label);
@@ -771,6 +802,17 @@ class ValetScene extends Phaser.Scene {
     } else {
       const ready = this.cars.find((car) => car.state === 'ready');
       if (ready) message = `Customer requests slot ${ready.slot + 1}. Retrieve it for return.`;
+    }
+    if (this.mode === 'tutorial') {
+      const lesson = {
+        take: ['1 / 4 · Take the car', 'Walk to the customer using WASD. Hold Shift to run. Press Space near the car.'],
+        park: ['2 / 4 · Park the car', 'Drive with W/S and steer with A/D. Brake with X. Press Space in the green slot.'],
+        wait: ['3 / 4 · Wait for the call', 'The customer will request their car shortly. Walk back to the parked car.'],
+        retrieve: ['3 / 4 · Retrieve the car', 'The customer wants their car back. Walk to the marked car and press Space.'],
+        return: ['4 / 4 · Return the car', 'Drive to RETURN, face the exit, and press Space when the bay turns green.'],
+        done: ['Tutorial complete', 'The customer is driving away. Great work!'],
+      }[this.tutorialStage];
+      if (lesson) [title, message] = lesson;
     }
     if (ui['status-title'].textContent !== title) ui['status-title'].textContent = title;
     if (ui.status.textContent !== message) ui.status.textContent = message;
@@ -902,7 +944,7 @@ class ValetScene extends Phaser.Scene {
           continue;
         }
       }
-      if (this.mode !== 'practice' && Math.abs(this.speed) >= 18 && !this.impactActive) {
+      if (this.mode !== 'practice' && this.mode !== 'tutorial' && Math.abs(this.speed) >= 18 && !this.impactActive) {
         const cost = Math.min(15, 4 + this.level);
         this.money -= cost;
         this.damageCosts += cost;
@@ -962,8 +1004,71 @@ class ValetScene extends Phaser.Scene {
     }
   }
 
+  tutorialTarget() {
+    const car = this.cars.find(item => item.state !== 'departing');
+    if (!car) return null;
+    if (this.tutorialStage === 'take') return car.state === 'waiting' ? car : null;
+    if (this.tutorialStage === 'park') return SLOTS[car.slot];
+    if (this.tutorialStage === 'retrieve') return car;
+    if (this.tutorialStage === 'return') return RETURN;
+    return null;
+  }
+
+  closeTutorialGuide() {
+    if (!this.tutorialGuideOpen) return;
+    this.tutorialGuideOpen = false;
+    document.getElementById('tutorial-guide').hidden = true;
+    keys.clear();
+    touch.clear();
+    useRequested = false;
+    this.tweens.resumeAll();
+    this.playerArt.anims.resume();
+  }
+
+  updateTutorialGuide() {
+    this.tutorialArrow.clear();
+    if (this.mode !== 'tutorial' || this.finished) return;
+    const target = this.tutorialTarget();
+    if (!target) return;
+    const lessons = {
+      take: ['1 of 4', 'Meet your customer', 'Follow the arrow to the car. Walk with WASD, hold Shift to run, then press Space beside the car.'],
+      park: ['2 of 4', 'Park the car', 'Follow the arrow to the numbered slot. Drive with W and S, steer with A and D, and brake with X. Press Space when the slot turns green.'],
+      retrieve: ['3 of 4', 'Collect the car', 'Your customer is ready to leave. Follow the arrow back to the marked car and press Space to enter.'],
+      return: ['4 of 4', 'Return the car', 'Follow the arrow to RETURN. Face the exit and press Space when the bay turns green.'],
+    };
+    const lesson = lessons[this.tutorialStage];
+    if (!lesson) return;
+    const actor = this.driving || this.player;
+    const angle = Math.atan2(target.y - actor.y, target.x - actor.x);
+    const x = actor.x + Math.cos(angle) * 42;
+    const y = actor.y + Math.sin(angle) * 42;
+    const pulse = 1 + .1 * Math.sin(this.time.now / 230);
+    this.tutorialArrow.fillStyle(0x392211, .8).fillCircle(x, y, 15 * pulse);
+    this.tutorialArrow.fillStyle(0xffd56a, 1);
+    const tipX = x + Math.cos(angle) * 10 * pulse, tipY = y + Math.sin(angle) * 10 * pulse;
+    const baseX = x - Math.cos(angle) * 7 * pulse, baseY = y - Math.sin(angle) * 7 * pulse;
+    const sideX = -Math.sin(angle) * 7 * pulse, sideY = Math.cos(angle) * 7 * pulse;
+    this.tutorialArrow.fillTriangle(tipX, tipY, baseX + sideX, baseY + sideY, baseX - sideX, baseY - sideY);
+    if (this.tutorialSeen.has(this.tutorialStage)) return;
+    this.tutorialSeen.add(this.tutorialStage);
+    const guide = document.getElementById('tutorial-guide');
+    guide.style.setProperty('--target-x', `${Math.max(4, Math.min(96, target.x / WIDTH * 100))}%`);
+    guide.style.setProperty('--target-y', `${Math.max(6, Math.min(94, target.y / HEIGHT * 100))}%`);
+    document.getElementById('tutorial-step').textContent = lesson[0];
+    document.getElementById('tutorial-heading').textContent = lesson[1];
+    document.getElementById('tutorial-description').textContent = lesson[2];
+    guide.hidden = false;
+    this.tutorialGuideOpen = true;
+    keys.clear();
+    touch.clear();
+    useRequested = false;
+    this.tweens.pauseAll();
+    this.playerArt.anims.pause();
+    document.getElementById('tutorial-continue').focus();
+  }
+
   update(_time, delta) {
-    if (this.paused) return;
+    if (this.paused || this.tutorialGuideOpen) return;
     const dt = Math.min(delta / 1000, .04);
     if (this.blastDelay > 0) {
       this.courtyard.update(dt);
@@ -1057,6 +1162,7 @@ class ValetScene extends Phaser.Scene {
       }
     }
     this.updateStatus();
+    this.updateTutorialGuide();
   }
 }
 
